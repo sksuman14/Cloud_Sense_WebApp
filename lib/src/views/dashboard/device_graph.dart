@@ -23,6 +23,7 @@ import 'package:cloud_sense_webapp/src/utils/Shared_Add_Device.dart';
 import 'package:cloud_sense_webapp/src/utils/DeleteDevice.dart';
 import 'package:cloud_sense_webapp/src/utils/file_download_helper.dart';
 import 'package:cloud_sense_webapp/src/widgets/interactive_tour/interactive_app_tour.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 // ── Using DevicePrefixUtils for consistent ANNAM/TS prefix mapping ──
 
@@ -4213,8 +4214,11 @@ class _DeviceGraphPageState extends State<DeviceGraphPage>
               final Widget forecastButton = (_config?.hasWeatherForecasting == true && !_isLoading)
                   ? Padding(
                       padding: const EdgeInsets.only(left: 8.0),
-                      child: InkWell(
-                        onTap: () {
+                      child: WebContextMenuLink(
+                        routePath: '/nowcasting',
+                        label: 'Nowcast & Forecast',
+                        child: InkWell(
+                          onTap: () {
                           Navigator.pushNamed(
                             context,
                             '/nowcasting',
@@ -4261,6 +4265,7 @@ class _DeviceGraphPageState extends State<DeviceGraphPage>
                             ],
                           ),
                         ),
+                      ),
                       ),
                     )
                   : const SizedBox.shrink();

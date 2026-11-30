@@ -434,46 +434,62 @@ class _EndDrawerWidgetState extends State<EndDrawerWidget> {
       padding: const EdgeInsets.only(left: 16),
       child: Column(
         children: [
-          ListTile(
-            leading: const Icon(Icons.storage, size: 20),
-            title: const Text('Data Logger', style: TextStyle(fontSize: 14)),
-            onTap: () async {
-              Navigator.pop(context);
-              await Future.delayed(const Duration(milliseconds: 200));
-              Navigator.of(context, rootNavigator: true)
-                  .pushNamed('/datalogger');
-            },
+          WebContextMenuLink(
+            routePath: '/datalogger',
+            label: 'Data Logger',
+            child: ListTile(
+              leading: const Icon(Icons.storage, size: 20),
+              title: const Text('Data Logger', style: TextStyle(fontSize: 14)),
+              onTap: () async {
+                Navigator.pop(context);
+                await Future.delayed(const Duration(milliseconds: 200));
+                Navigator.of(context, rootNavigator: true)
+                    .pushNamed('/datalogger');
+              },
+            ),
           ),
-          ListTile(
-            leading: const Icon(Icons.water_drop, size: 20),
-            title: const Text('Rain Gauge', style: TextStyle(fontSize: 14)),
-            onTap: () async {
-              Navigator.pop(context);
-              await Future.delayed(const Duration(milliseconds: 200));
-              Navigator.of(context, rootNavigator: true)
-                  .pushNamed('/raingauge');
-            },
+          WebContextMenuLink(
+            routePath: '/raingauge',
+            label: 'Rain Gauge',
+            child: ListTile(
+              leading: const Icon(Icons.water_drop, size: 20),
+              title: const Text('Rain Gauge', style: TextStyle(fontSize: 14)),
+              onTap: () async {
+                Navigator.pop(context);
+                await Future.delayed(const Duration(milliseconds: 200));
+                Navigator.of(context, rootNavigator: true)
+                    .pushNamed('/raingauge');
+              },
+            ),
           ),
-          ListTile(
-            leading: const Icon(Icons.air, size: 20),
-            title: const Text('Ultrasonic Anemometer',
-                style: TextStyle(fontSize: 14)),
-            onTap: () async {
-              Navigator.pop(context);
-              await Future.delayed(const Duration(milliseconds: 200));
-              Navigator.of(context, rootNavigator: true)
-                  .pushNamed('/windsensor');
-            },
+          WebContextMenuLink(
+            routePath: '/windsensor',
+            label: 'Ultrasonic Anemometer',
+            child: ListTile(
+              leading: const Icon(Icons.air, size: 20),
+              title: const Text('Ultrasonic Anemometer',
+                  style: TextStyle(fontSize: 14)),
+              onTap: () async {
+                Navigator.pop(context);
+                await Future.delayed(const Duration(milliseconds: 200));
+                Navigator.of(context, rootNavigator: true)
+                    .pushNamed('/windsensor');
+              },
+            ),
           ),
-          ListTile(
-            leading: const Icon(Icons.thermostat, size: 20),
-            title: const Text('Integrated Environmental Sensor',
-                style: TextStyle(fontSize: 14)),
-            onTap: () async {
-              Navigator.pop(context);
-              await Future.delayed(const Duration(milliseconds: 200));
-              Navigator.of(context, rootNavigator: true).pushNamed('/atrh');
-            },
+          WebContextMenuLink(
+            routePath: '/atrh',
+            label: 'Integrated Environmental Sensor',
+            child: ListTile(
+              leading: const Icon(Icons.thermostat, size: 20),
+              title: const Text('Integrated Environmental Sensor',
+                  style: TextStyle(fontSize: 14)),
+              onTap: () async {
+                Navigator.pop(context);
+                await Future.delayed(const Duration(milliseconds: 200));
+                Navigator.of(context, rootNavigator: true).pushNamed('/atrh');
+              },
+            ),
           ),
           ListTile(
             leading: const Icon(Icons.thermostat, size: 20),

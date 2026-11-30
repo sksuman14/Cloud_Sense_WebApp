@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_sense_webapp/src/utils/prefix_mapping.dart';
 import 'package:cloud_sense_webapp/src/views/home/home_utils.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 // ── Using DevicePrefixUtils for consistent ANNAM/TS prefix mapping ──
 
@@ -2942,23 +2943,27 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   if (isAdmin)
-                    TextButton.icon(
-                      icon: const Icon(Icons.show_chart,
-                          color: Colors.greenAccent, size: 18),
-                      label: const Text('View Graph',
-                          style: TextStyle(color: Colors.greenAccent)),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        NavigationUtils.navigateTo(
-                          context,
-                          isAdmin ? '/admin/devicegraph' : '/devicegraph',
-                          arguments: {
-                            'deviceName': device['deviceId'],
-                            'sequentialName': mapped.category,
-                            'backgroundImagePath': 'assets/backgroundd.jpg',
-                          },
-                        );
-                      },
+                    WebContextMenuLink(
+                      routePath: '/admin/devicegraph',
+                      label: 'View Graph',
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.show_chart,
+                            color: Colors.greenAccent, size: 18),
+                        label: const Text('View Graph',
+                            style: TextStyle(color: Colors.greenAccent)),
+                        onPressed: () {
+                          Navigator.pop(context);
+                          NavigationUtils.navigateTo(
+                            context,
+                            isAdmin ? '/admin/devicegraph' : '/devicegraph',
+                            arguments: {
+                              'deviceName': device['deviceId'],
+                              'sequentialName': mapped.category,
+                              'backgroundImagePath': 'assets/backgroundd.jpg',
+                            },
+                          );
+                        },
+                      ),
                     )
                   else
                     const SizedBox.shrink(),
@@ -3742,26 +3747,30 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   if (isAdmin && device['source'] != 'IMD')
-                    TextButton.icon(
-                      icon: const Icon(Icons.show_chart,
-                          color: Colors.greenAccent, size: 18),
-                      label: const Text('View Graph',
-                          style: TextStyle(color: Colors.greenAccent)),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        final topic = device['topic']?.toString() ?? '';
-                        final mapped =
-                            DevicePrefixUtils.mapCategoryAndPrefix(topic);
-                        NavigationUtils.navigateTo(
-                          context,
-                          isAdmin ? '/admin/devicegraph' : '/devicegraph',
-                          arguments: {
-                            'deviceName': device['deviceId'],
-                            'sequentialName': mapped.category,
-                            'backgroundImagePath': 'assets/backgroundd.jpg',
-                          },
-                        );
-                      },
+                    WebContextMenuLink(
+                      routePath: '/admin/devicegraph',
+                      label: 'View Graph',
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.show_chart,
+                            color: Colors.greenAccent, size: 18),
+                        label: const Text('View Graph',
+                            style: TextStyle(color: Colors.greenAccent)),
+                        onPressed: () {
+                          Navigator.pop(context);
+                          final topic = device['topic']?.toString() ?? '';
+                          final mapped =
+                              DevicePrefixUtils.mapCategoryAndPrefix(topic);
+                          NavigationUtils.navigateTo(
+                            context,
+                            isAdmin ? '/admin/devicegraph' : '/devicegraph',
+                            arguments: {
+                              'deviceName': device['deviceId'],
+                              'sequentialName': mapped.category,
+                              'backgroundImagePath': 'assets/backgroundd.jpg',
+                            },
+                          );
+                        },
+                      ),
                     )
                   else
                     const SizedBox.shrink(),
@@ -5668,12 +5677,16 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               if (widget.isComponent) ...[
-                _zoomButton(Icons.fullscreen, () {
-                  NavigationUtils.navigateTo(
-                    context,
-                    '/devicemapinfo',
-                  );
-                }),
+                WebContextMenuLink(
+                  routePath: '/devicemapinfo',
+                  label: 'Full Map View',
+                  child: _zoomButton(Icons.fullscreen, () {
+                    NavigationUtils.navigateTo(
+                      context,
+                      '/devicemapinfo',
+                    );
+                  }),
+                ),
                 const SizedBox(height: 6),
               ],
               if (!widget.isComponent) ...[

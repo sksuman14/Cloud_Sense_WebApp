@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:cloud_sense_webapp/src/utils/navigation_utils.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 class ProductCardData {
   final String title;
@@ -855,29 +856,33 @@ class _DribbbleOverlappingProductCardState
             transform: Matrix4.identity()..scale(_buttonHovered ? 1.02 : 1.0),
             width: double.infinity,
             height: 48,
-            child: ElevatedButton.icon(
-              onPressed: () =>
-                  NavigationUtils.navigateTo(context, widget.product.route),
-              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-              label: const Text(
-                "EXPLORE PRODUCT DETAILS",
-                style: TextStyle(
-                  fontFamily: 'OpenSans',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
+            child: WebContextMenuLink(
+              routePath: widget.product.route,
+              label: widget.product.title,
+              child: ElevatedButton.icon(
+                onPressed: () =>
+                    NavigationUtils.navigateTo(context, widget.product.route),
+                icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                label: const Text(
+                  "EXPLORE PRODUCT DETAILS",
+                  style: TextStyle(
+                    fontFamily: 'OpenSans',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.0,
+                  ),
                 ),
-              ),
-              style: ElevatedButton.styleFrom(
-                foregroundColor: Colors.white,
-                backgroundColor: widget.isDark
-                    ? const Color(0xFF0091EA)
-                    : const Color(0xFF0D47A1),
-                elevation: _buttonHovered ? 8 : 4,
-                shadowColor: (widget.isDark ? const Color(0xFF40C4FF) : const Color(0xFF0D47A1))
-                    .withValues(alpha: 0.5),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                style: ElevatedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  backgroundColor: widget.isDark
+                      ? const Color(0xFF0091EA)
+                      : const Color(0xFF0D47A1),
+                  elevation: _buttonHovered ? 8 : 4,
+                  shadowColor: (widget.isDark ? const Color(0xFF40C4FF) : const Color(0xFF0D47A1))
+                      .withValues(alpha: 0.5),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
               ),
             ),

@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_sense_webapp/src/utils/navigation_utils.dart';
 import 'package:cloud_sense_webapp/src/utils/Shared_Add_Device.dart';
 import 'package:cloud_sense_webapp/src/utils/DeleteDevice.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 class DeviceHealthData {
   final String deviceId;
@@ -1641,8 +1642,11 @@ class _DeviceHealthStatusPageState extends State<DeviceHealthStatusPage> {
                     if (device.healthStatus == 'ok' ||
                         device.healthStatus == 'warning') ...[
                       const SizedBox(height: 8),
-                      InkWell(
-                        onTap: () => _onQualityCheckTap(device, isDark),
+                      WebContextMenuLink(
+                        routePath: '/admin/health/quality-diagnostics',
+                        label: 'Quality Check',
+                        child: InkWell(
+                          onTap: () => _onQualityCheckTap(device, isDark),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 4),
@@ -1671,6 +1675,7 @@ class _DeviceHealthStatusPageState extends State<DeviceHealthStatusPage> {
                             ),
                           ),
                         ),
+                      ),
                       ),
                     ],
                   ],
@@ -2037,8 +2042,11 @@ class _DeviceHealthStatusPageState extends State<DeviceHealthStatusPage> {
                           ),
                         ],
                         const SizedBox(height: 4),
-                        InkWell(
-                          onTap: () {
+                        WebContextMenuLink(
+                          routePath: '/admin/devicegraph',
+                          label: 'View Graph',
+                          child: InkWell(
+                            onTap: () {
                             // Determine the internal sensor name (e.g., WJ201) for data fetching
                             String? sensorName =
                                 DevicePrefixUtils.getSensorNameFromTopic(
@@ -2086,6 +2094,7 @@ class _DeviceHealthStatusPageState extends State<DeviceHealthStatusPage> {
                               ),
                             ],
                           ),
+                        ),
                         ),
                       ],
                     ),
@@ -3241,8 +3250,11 @@ class _HealthDetailDialogWidgetState extends State<_HealthDetailDialogWidget> {
                                 fontWeight: FontWeight.bold)),
                       ],
                       const SizedBox(height: 4),
-                      InkWell(
-                        onTap: () {
+                      WebContextMenuLink(
+                        routePath: '/admin/devicegraph',
+                        label: 'View Graph',
+                        child: InkWell(
+                          onTap: () {
                           String? sensorName =
                               DevicePrefixUtils.getSensorNameFromTopic(
                                   device.deviceIdTopic);
@@ -3278,6 +3290,7 @@ class _HealthDetailDialogWidgetState extends State<_HealthDetailDialogWidget> {
                                   fontWeight: FontWeight.bold,
                                   decoration: TextDecoration.underline)),
                         ]),
+                      ),
                       ),
                     ],
                   ),

@@ -9,6 +9,7 @@ import 'package:cloud_sense_webapp/src/utils/prefix_mapping.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_sense_webapp/main.dart';
 import 'package:cloud_sense_webapp/src/utils/Shared_Add_Device.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 class QualityDiagnosticsPage extends StatefulWidget {
   final String deviceId;
@@ -207,15 +208,19 @@ class _QualityDiagnosticsPageState extends State<QualityDiagnosticsPage> {
         appBar: AppBar(
           elevation: 0,
           backgroundColor: widget.isDark ? const Color(0xFF0F172A) : Colors.white,
-          leading: IconButton(
-            icon: Icon(Icons.arrow_back, color: strong),
-            onPressed: () {
-              if (Navigator.canPop(context)) {
-                Navigator.pop(context);
-              } else {
-                NavigationUtils.navigateTo(context, '/admin', isReplacement: true);
-              }
-            },
+          leading: WebContextMenuLink(
+            routePath: '/admin',
+            label: 'Admin Dashboard',
+            child: IconButton(
+              icon: Icon(Icons.arrow_back, color: strong),
+              onPressed: () {
+                if (Navigator.canPop(context)) {
+                  Navigator.pop(context);
+                } else {
+                  NavigationUtils.navigateTo(context, '/admin', isReplacement: true);
+                }
+              },
+            ),
           ),
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -235,8 +240,11 @@ class _QualityDiagnosticsPageState extends State<QualityDiagnosticsPage> {
                         TextStyle(color: strong.withOpacity(0.5), fontSize: 12),
                   ),
                   const SizedBox(width: 16),
-                  InkWell(
-                    onTap: () {
+                  WebContextMenuLink(
+                    routePath: '/admin/devicegraph',
+                    label: 'View Graph',
+                    child: InkWell(
+                      onTap: () {
                       String? sensorName =
                           DevicePrefixUtils.getSensorNameFromTopic(
                               widget.deviceIdTopic);
@@ -278,6 +286,7 @@ class _QualityDiagnosticsPageState extends State<QualityDiagnosticsPage> {
                         ),
                       ],
                     ),
+                  ),
                   ),
                 ],
               ),

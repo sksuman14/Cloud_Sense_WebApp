@@ -4,6 +4,7 @@ import 'package:cloud_sense_webapp/main.dart';
 import 'package:cloud_sense_webapp/src/views/home/home_theme.dart';
 import 'package:cloud_sense_webapp/src/widgets/complaints/admin_complaints_section.dart';
 import 'package:cloud_sense_webapp/src/services/complaint_notification_service.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 /// Dedicated full-screen page for the Complaint Raise & Support Ticket Platform.
 /// Opened via the Support icon in the Admin Dashboard AppBar.
@@ -57,10 +58,14 @@ class _AdminComplaintsPageState extends State<AdminComplaintsPage> {
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         backgroundColor: appBarColor,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 18),
-          tooltip: 'Back to Admin Dashboard',
-          onPressed: () => Navigator.pop(context),
+        leading: WebContextMenuLink(
+          routePath: '/admin',
+          label: 'Admin Dashboard',
+          child: IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 18),
+            tooltip: 'Back to Admin Dashboard',
+            onPressed: () => Navigator.pop(context),
+          ),
         ),
         title: Row(
           mainAxisSize: MainAxisSize.min,

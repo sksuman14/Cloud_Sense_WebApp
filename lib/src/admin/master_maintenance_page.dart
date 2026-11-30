@@ -9,6 +9,7 @@ import 'package:cloud_sense_webapp/main.dart';
 import 'package:cloud_sense_webapp/src/views/home/home_theme.dart';
 import 'package:cloud_sense_webapp/src/services/ws_maintenance_api_service.dart';
 import 'package:cloud_sense_webapp/src/utils/file_download_helper.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 class MasterMaintenanceSheetPage extends StatefulWidget {
   final String? adminEmail;
@@ -825,10 +826,14 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         backgroundColor: isDark ? const Color(0xFF101B26) : const Color(0xFF0284C7),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 18),
-          tooltip: 'Back to Admin Dashboard',
-          onPressed: () => Navigator.pop(context),
+        leading: WebContextMenuLink(
+          routePath: '/admin',
+          label: 'Admin Dashboard',
+          child: IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 18),
+            tooltip: 'Back to Admin Dashboard',
+            onPressed: () => Navigator.pop(context),
+          ),
         ),
         title: isMobile
             ? const Text(
@@ -1762,41 +1767,45 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
     final isSelected = _issueFilter == filterKey;
     final color = accentColor ?? const Color(0xFF0284C7);
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: () {
-        setState(() {
-          _issueFilter = isSelected ? 'All' : filterKey;
-          _currentPage = 0;
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? color.withOpacity(isDark ? 0.22 : 0.14)
-              : (isDark ? const Color(0xFF131D28) : const Color(0xFFF1F5F9)),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? color : (isDark ? const Color(0xFF24364A) : const Color(0xFFE2E8F0)),
-            width: isSelected ? 1.5 : 1.0,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: isSelected ? color : (isDark ? Colors.white60 : Colors.black54)),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                color: isSelected ? color : (isDark ? Colors.white70 : Colors.black87),
-              ),
+    return WebContextMenuLink(
+      routePath: '/admin/master-sheet',
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () {
+          setState(() {
+            _issueFilter = isSelected ? 'All' : filterKey;
+            _currentPage = 0;
+          });
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? color.withOpacity(isDark ? 0.22 : 0.14)
+                : (isDark ? const Color(0xFF131D28) : const Color(0xFFF1F5F9)),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isSelected ? color : (isDark ? const Color(0xFF24364A) : const Color(0xFFE2E8F0)),
+              width: isSelected ? 1.5 : 1.0,
             ),
-          ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: isSelected ? color : (isDark ? Colors.white60 : Colors.black54)),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? color : (isDark ? Colors.white70 : Colors.black87),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2447,9 +2456,12 @@ class _KpiStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
+    return WebContextMenuLink(
+      routePath: '/admin/master-sheet',
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -2512,6 +2524,7 @@ class _KpiStatCard extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }

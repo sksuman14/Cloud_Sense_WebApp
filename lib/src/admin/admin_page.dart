@@ -239,19 +239,22 @@ int devicesToShow = 12;
             Expanded(
               child: Material(
                 color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () {
-                    NavigationUtils.navigateTo(
-                      context,
-                      '/admin/devicegraph',
-                      arguments: {
-                        'deviceName': sensorName,
-                        'sequentialName': mapped.category,
-                        'backgroundImagePath': 'assets/backgroundd.jpg',
-                      },
-                    );
-                  },
+                child: WebContextMenuLink(
+                  routePath: '/admin/devicegraph',
+                  label: sensorName,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      NavigationUtils.navigateTo(
+                        context,
+                        '/admin/devicegraph',
+                        arguments: {
+                          'deviceName': sensorName,
+                          'sequentialName': mapped.category,
+                          'backgroundImagePath': 'assets/backgroundd.jpg',
+                        },
+                      );
+                    },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
                     child: Column(
@@ -339,7 +342,8 @@ int devicesToShow = 12;
                 ),
               ),
             ),
-          ],
+          ),
+        ],
         ),
       ),
     );
@@ -1292,24 +1296,27 @@ int devicesToShow = 12;
     }
     final displayName = _toAnnamDisplayName(sensorName);
 
-    return InkWell(
-      onTap: () {
-        NavigationUtils.navigateTo(
-          context,
-          '/admin/health/quality-diagnostics',
-          arguments: {
-            'deviceId': deviceId,
-            'deviceIdTopic': cleanTopic.isNotEmpty
-                ? "$deviceId#$cleanTopic"
-                : "$deviceId#$rawTopic",
-            'displayName': cleanTopic.isNotEmpty
-                ? "$displayName ($cleanTopic)"
-                : displayName,
-            'isDark': isDark,
-            'fromAdminPage': true,
-          },
-        );
-      },
+    return WebContextMenuLink(
+      routePath: '/admin/health/quality-diagnostics',
+      label: displayName,
+      child: InkWell(
+        onTap: () {
+          NavigationUtils.navigateTo(
+            context,
+            '/admin/health/quality-diagnostics',
+            arguments: {
+              'deviceId': deviceId,
+              'deviceIdTopic': cleanTopic.isNotEmpty
+                  ? "$deviceId#$cleanTopic"
+                  : "$deviceId#$rawTopic",
+              'displayName': cleanTopic.isNotEmpty
+                  ? "$displayName ($cleanTopic)"
+                  : displayName,
+              'isDark': isDark,
+              'fromAdminPage': true,
+            },
+          );
+        },
       borderRadius: BorderRadius.circular(12),
       child: Container(
         width: width ?? 210,
@@ -1414,6 +1421,7 @@ int devicesToShow = 12;
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -4297,16 +4305,19 @@ int devicesToShow = 12;
                                         //     color: subtle.withOpacity(0.12)),
                                         Material(
                                           color: Colors.transparent,
-                                          child: InkWell(
-                                            hoverColor: isDark
-                                                ? const Color(0xFF2C3E50)
-                                                    .withOpacity(0.6)
-                                                : const Color(0xFF5BAA9D)
-                                                    .withOpacity(0.9),
-                                            onTap: () {
-                                              NavigationUtils.navigateTo(
-                                                  context, '/deviceinfo');
-                                            },
+                                          child: WebContextMenuLink(
+                                            routePath: '/deviceinfo',
+                                            label: 'GPS Sensors',
+                                            child: InkWell(
+                                              hoverColor: isDark
+                                                  ? const Color(0xFF2C3E50)
+                                                      .withOpacity(0.6)
+                                                  : const Color(0xFF5BAA9D)
+                                                      .withOpacity(0.9),
+                                              onTap: () {
+                                                NavigationUtils.navigateTo(
+                                                    context, '/deviceinfo');
+                                              },
                                             child: ListTile(
                                             leading: _StatusDot(
                                               color: _isRestrictedAdmin
@@ -4339,6 +4350,7 @@ int devicesToShow = 12;
                                               ],
                                             ),
                                           ),
+                                        ),
                                         ),
                                       ),
                                     ],

@@ -7,6 +7,7 @@ import 'package:cloud_sense_webapp/src/data/datasheets_download.dart';
 import 'package:cloud_sense_webapp/src/widgets/appbar.dart';
 import 'package:cloud_sense_webapp/src/widgets/drawer.dart';
 import 'package:cloud_sense_webapp/src/widgets/footer.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -1127,18 +1128,26 @@ class _HeroContent extends StatelessWidget {
           spacing: 12,
           runSpacing: 10,
           children: [
-            _PrimaryButton(
+            WebContextMenuLink(
+              url: 'mailto:${sensor["email"]}',
               label: 'Enquire now',
-              icon: Icons.arrow_forward_rounded,
-              onTap: () => _sendEmail(context, sensor["email"] as String),
+              child: _PrimaryButton(
+                label: 'Enquire now',
+                icon: Icons.arrow_forward_rounded,
+                onTap: () => _sendEmail(context, sensor["email"] as String),
+              ),
             ),
-            _GhostButton(
+            WebContextMenuLink(
+              routePath: '/datalogger',
               label: 'Download datasheet',
-              icon: Icons.download_rounded,
-              onTap: () => DownloadManager.downloadFile(
-                context: context,
-                sensorKey: sensor["datasheetKey"] as String,
-                fileType: "datasheet",
+              child: _GhostButton(
+                label: 'Download datasheet',
+                icon: Icons.download_rounded,
+                onTap: () => DownloadManager.downloadFile(
+                  context: context,
+                  sensorKey: sensor["datasheetKey"] as String,
+                  fileType: "datasheet",
+                ),
               ),
             ),
           ],
@@ -2572,14 +2581,18 @@ class _ReadyToDeploySectionState extends State<_ReadyToDeploySection> {
       _buildEnquireButton(t, isFullWidth: isMobile),
       if (!isMobile) const SizedBox(width: 16),
       if (isMobile) const SizedBox(height: 12),
-      _ActionBtn(
-        label: "Download datasheet",
-        icon: Icons.download_rounded,
-        isPrimary: true,
-        onTap: () => DownloadManager.downloadFile(
-          context: context,
-          sensorKey: widget.sensor["datasheetKey"] ?? "DataLogger",
-          fileType: "datasheet",
+      WebContextMenuLink(
+        routePath: '/datalogger',
+        label: 'Download datasheet',
+        child: _ActionBtn(
+          label: "Download datasheet",
+          icon: Icons.download_rounded,
+          isPrimary: true,
+          onTap: () => DownloadManager.downloadFile(
+            context: context,
+            sensorKey: widget.sensor["datasheetKey"] ?? "DataLogger",
+            fileType: "datasheet",
+          ),
         ),
       ),
     ];
@@ -2599,20 +2612,24 @@ class _ReadyToDeploySectionState extends State<_ReadyToDeploySection> {
       height: 52, // Matched height with ActionBtn
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: ElevatedButton(
-          onPressed: () => _sendEmail(
-              context, widget.sensor["email"] ?? "communications@annam.ai"),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: t.accent,
-            foregroundColor: Colors.white,
-            elevation: 0,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-          ),
-          child: const Text(
-            "Enquire",
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        child: WebContextMenuLink(
+          url: 'mailto:${widget.sensor["email"] ?? "communications@annam.ai"}',
+          label: 'Enquire',
+          child: ElevatedButton(
+            onPressed: () => _sendEmail(
+                context, widget.sensor["email"] ?? "communications@annam.ai"),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: t.accent,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape:
+                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+            ),
+            child: const Text(
+              "Enquire",
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
           ),
         ),
       ),

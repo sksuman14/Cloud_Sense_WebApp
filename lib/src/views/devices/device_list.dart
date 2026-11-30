@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:cloud_sense_webapp/src/utils/prefix_mapping.dart';
 import 'package:cloud_sense_webapp/src/widgets/device_action_button.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 // ── Using DevicePrefixUtils for consistent ANNAM/TS prefix mapping ──
 
@@ -1438,9 +1439,16 @@ class _DataDisplayPageState extends State<DataDisplayPage> {
                 color: statusColor,
               ),
               Expanded(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () {
+                child: WebContextMenuLink(
+                  routePath: sensorName.startsWith('BF')
+                      ? '/buffalodata'
+                      : (sensorName.startsWith('CS')
+                          ? '/cowdata'
+                          : '/devicegraph'),
+                  label: sensorName,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
                     if (_isSelectionMode) {
                       setState(() {
                         if (isSelected) {
@@ -1590,6 +1598,7 @@ class _DataDisplayPageState extends State<DataDisplayPage> {
                     ),
                   ),
                 ),
+              ),
               ),
             ],
           ),

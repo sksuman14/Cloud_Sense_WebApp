@@ -6,6 +6,7 @@ import 'package:cloud_sense_webapp/src/services/complaint_service.dart';
 import 'package:cloud_sense_webapp/src/services/complaint_notification_service.dart';
 import 'package:cloud_sense_webapp/src/utils/auth_utils.dart';
 import 'package:cloud_sense_webapp/src/widgets/complaints/complaint_attachments_widget.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 class AdminComplaintsSection extends StatefulWidget {
   final bool isDarkMode;
@@ -394,27 +395,31 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
                         runSpacing: 6,
                         children: ['All', 'Open', 'In Progress', 'Resolved'].map((s) {
                           final isSel = _statusFilter == s;
-                          return ChoiceChip(
-                            selected: isSel,
-                            showCheckmark: false,
-                            visualDensity: VisualDensity.compact,
-                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            labelPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
-                            label: Text(
-                              s,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
-                                color: isSel
-                                    ? Colors.white
-                                    : (isDark ? Colors.white70 : Colors.black87),
+                          return WebContextMenuLink(
+                            routePath: '/admin/complaints',
+                            label: s,
+                            child: ChoiceChip(
+                              selected: isSel,
+                              showCheckmark: false,
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              labelPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                              label: Text(
+                                s,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
+                                  color: isSel
+                                      ? Colors.white
+                                      : (isDark ? Colors.white70 : Colors.black87),
+                                ),
                               ),
+                              selectedColor: const Color(0xFF0284C7),
+                              backgroundColor: isDark
+                                  ? const Color(0xFF0F1A24)
+                                  : const Color(0xFFF1F5F9),
+                              onSelected: (_) => setState(() => _statusFilter = s),
                             ),
-                            selectedColor: const Color(0xFF0284C7),
-                            backgroundColor: isDark
-                                ? const Color(0xFF0F1A24)
-                                : const Color(0xFFF1F5F9),
-                            onSelected: (_) => setState(() => _statusFilter = s),
                           );
                         }).toList(),
                       ),
@@ -464,27 +469,31 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
                             final isSel = _statusFilter == s;
                             return Padding(
                               padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                selected: isSel,
-                                showCheckmark: false,
-                                visualDensity: VisualDensity.compact,
-                                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                labelPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
-                                label: Text(
-                                  s,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
-                                    color: isSel
-                                        ? Colors.white
-                                        : (isDark ? Colors.white70 : Colors.black87),
+                              child: WebContextMenuLink(
+                                routePath: '/admin/complaints',
+                                label: s,
+                                child: ChoiceChip(
+                                  selected: isSel,
+                                  showCheckmark: false,
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  labelPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                                  label: Text(
+                                    s,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
+                                      color: isSel
+                                          ? Colors.white
+                                          : (isDark ? Colors.white70 : Colors.black87),
+                                    ),
                                   ),
+                                  selectedColor: const Color(0xFF0284C7),
+                                  backgroundColor: isDark
+                                      ? const Color(0xFF0F1A24)
+                                      : const Color(0xFFF1F5F9),
+                                  onSelected: (_) => setState(() => _statusFilter = s),
                                 ),
-                                selectedColor: const Color(0xFF0284C7),
-                                backgroundColor: isDark
-                                    ? const Color(0xFF0F1A24)
-                                    : const Color(0xFFF1F5F9),
-                                onSelected: (_) => setState(() => _statusFilter = s),
                               ),
                             );
                           }).toList(),
