@@ -78,13 +78,17 @@ class _AdminComplaintsPageState extends State<AdminComplaintsPage> {
               ),
             ),
             const SizedBox(width: 10),
-            Text(
-              isMobile ? 'Support & Complaints' : 'Customer Complaints & Support Platform',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.2,
-                fontSize: isMobile ? 16 : 19,
+            Flexible(
+              child: Text(
+                isMobile ? 'Support & Complaints' : 'Customer Complaints & Support Platform',
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.2,
+                  fontSize: isMobile ? 16 : 19,
+                ),
               ),
             ),
             AnimatedBuilder(

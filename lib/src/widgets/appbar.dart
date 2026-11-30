@@ -6,6 +6,7 @@ import 'package:cloud_sense_webapp/src/views/home/home_page.dart';
 import 'package:cloud_sense_webapp/src/utils/navigation_utils.dart';
 import 'package:cloud_sense_webapp/src/utils/DeleteDevice.dart';
 import 'package:cloud_sense_webapp/src/widgets/interactive_tour/interactive_app_tour.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'dart:ui' as ui;
@@ -442,12 +443,15 @@ class _AppBarWidgetState extends State<AppBarWidget> {
 
                 return Tooltip(
                   message: isHome ? '' : 'Go to Home Page',
-                  child: TextButton(
-                    onPressed: isHome
-                        ? null
-                        : () {
-                            NavigationUtils.navigateTo(context, '/', removeUntil: true);
-                          },
+                  child: WebContextMenuLink(
+                    routePath: '/',
+                    label: 'Home',
+                    child: TextButton(
+                      onPressed: isHome
+                          ? null
+                          : () {
+                              NavigationUtils.navigateTo(context, '/', removeUntil: true);
+                            },
                     style: ButtonStyle(
                       padding: WidgetStateProperty.all(EdgeInsets.zero),
                       foregroundColor: WidgetStateProperty.all(Colors.white),
@@ -504,6 +508,7 @@ class _AppBarWidgetState extends State<AppBarWidget> {
                       ],
                     ),
                   ),
+                ),
                 );
               },
             ),

@@ -11,6 +11,7 @@ import 'package:cloud_sense_webapp/src/views/devices/manually_add_device.dart';
 import 'package:cloud_sense_webapp/src/views/devices/qr_scan_add_device.dart';
 import 'package:cloud_sense_webapp/src/widgets/device_action_button.dart';
 import 'package:cloud_sense_webapp/src/services/complaint_notification_service.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -3189,19 +3190,27 @@ int devicesToShow = 12;
         ),
         actions: [
 
-          IconButton(
-            tooltip: 'Master Maintenance Sheet',
-            icon: Icon(Icons.table_chart_rounded,
-                color: isDark ? strong : Colors.white),
-            onPressed: () =>
-                NavigationUtils.navigateTo(context, '/admin/master-sheet'),
+          WebContextMenuLink(
+            routePath: '/admin/master-sheet',
+            label: 'Master Maintenance Sheet',
+            child: IconButton(
+              tooltip: 'Master Maintenance Sheet',
+              icon: Icon(Icons.table_chart_rounded,
+                  color: isDark ? strong : Colors.white),
+              onPressed: () =>
+                  NavigationUtils.navigateTo(context, '/admin/master-sheet'),
+            ),
           ),
-          IconButton(
-            tooltip: 'Device Health Status',
-            icon: Icon(Icons.health_and_safety_outlined,
-                color: isDark ? strong : Colors.white),
-            onPressed: () =>
-                NavigationUtils.navigateTo(context, '/admin/health'),
+          WebContextMenuLink(
+            routePath: '/admin/health',
+            label: 'Device Health Status',
+            child: IconButton(
+              tooltip: 'Device Health Status',
+              icon: Icon(Icons.health_and_safety_outlined,
+                  color: isDark ? strong : Colors.white),
+              onPressed: () =>
+                  NavigationUtils.navigateTo(context, '/admin/health'),
+            ),
           ),
           AnimatedBuilder(
             animation: ComplaintNotificationService(),
@@ -3210,14 +3219,18 @@ int devicesToShow = 12;
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  IconButton(
-                    tooltip: 'Support & Complaints',
-                    icon: Icon(Icons.support_agent_rounded,
-                        color: isDark ? strong : Colors.white),
-                    onPressed: () =>
-                        NavigationUtils.navigateTo(context, '/admin/complaints').then((_) {
-                          ComplaintNotificationService().refreshAdminUnread();
-                        }),
+                  WebContextMenuLink(
+                    routePath: '/admin/complaints',
+                    label: 'Support & Complaints',
+                    child: IconButton(
+                      tooltip: 'Support & Complaints',
+                      icon: Icon(Icons.support_agent_rounded,
+                          color: isDark ? strong : Colors.white),
+                      onPressed: () =>
+                          NavigationUtils.navigateTo(context, '/admin/complaints').then((_) {
+                            ComplaintNotificationService().refreshAdminUnread();
+                          }),
+                    ),
                   ),
                   if (unread > 0)
                     Positioned(

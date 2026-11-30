@@ -10,6 +10,7 @@ import 'package:cloud_sense_webapp/src/widgets/appbar.dart';
 import 'package:cloud_sense_webapp/src/widgets/drawer.dart';
 import 'package:cloud_sense_webapp/src/widgets/footer.dart';
 import 'package:cloud_sense_webapp/src/widgets/interactive_tour/interactive_app_tour.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -2667,30 +2668,42 @@ class _HeroSectionState extends State<HeroSection> {
               children: [
                 TourTarget(
                   targetId: 'my_devices',
-                  child: _buildHeroButton(
-                    icon: Icon(Icons.devices, color: defaultIconColor, size: 16),
-                    label: "My Devices",
-                    isMobile: isMobile,
-                    onTap: () {
-                      if (AppTourGuide.isTourActive && AppTourGuide.currentStep == 0) {
-                        AppTourGuide.nextStep(context);
-                      } else {
-                        widget.onMyDevicesTap();
-                      }
-                    },
+                  child: WebContextMenuLink(
+                    routePath: isSuperAdmin ? '/admin' : '/devicelist',
+                    label: 'My Devices',
+                    child: _buildHeroButton(
+                      icon: Icon(Icons.devices, color: defaultIconColor, size: 16),
+                      label: "My Devices",
+                      isMobile: isMobile,
+                      onTap: () {
+                        if (AppTourGuide.isTourActive && AppTourGuide.currentStep == 0) {
+                          AppTourGuide.nextStep(context);
+                        } else {
+                          widget.onMyDevicesTap();
+                        }
+                      },
+                    ),
                   ),
                 ),
-                _buildHeroButton(
-                  icon: Icon(Icons.show_chart, color: liveMonitorIconColor, size: 16),
-                  label: "Live Monitor",
-                  isMobile: isMobile,
-                  onTap: widget.onTelemetryTap,
+                WebContextMenuLink(
+                  routePath: '/deviceinfo',
+                  label: 'Live Monitor',
+                  child: _buildHeroButton(
+                    icon: Icon(Icons.show_chart, color: liveMonitorIconColor, size: 16),
+                    label: "Live Monitor",
+                    isMobile: isMobile,
+                    onTap: widget.onTelemetryTap,
+                  ),
                 ),
-                _buildHeroButton(
-                  icon: Icon(Icons.explore_outlined, color: defaultIconColor, size: 16),
-                  label: "Explore Hardware",
-                  isMobile: isMobile,
-                  onTap: widget.onProductsTap,
+                WebContextMenuLink(
+                  routePath: '/probe',
+                  label: 'Explore Hardware',
+                  child: _buildHeroButton(
+                    icon: Icon(Icons.explore_outlined, color: defaultIconColor, size: 16),
+                    label: "Explore Hardware",
+                    isMobile: isMobile,
+                    onTap: widget.onProductsTap,
+                  ),
                 ),
               ],
             ),
@@ -2701,18 +2714,26 @@ class _HeroSectionState extends State<HeroSection> {
               runSpacing: 12,
               alignment: isMobile ? WrapAlignment.center : WrapAlignment.start,
               children: [
-                _buildHeroButton(
-                  icon: Icon(Icons.map_outlined, color: defaultIconColor, size: 16),
-                  label: "Nationwide Map",
-                  isMobile: isMobile,
-                  onTap: widget.onMapTap,
+                WebContextMenuLink(
+                  routePath: '/devicemapinfo',
+                  label: 'Nationwide Map',
+                  child: _buildHeroButton(
+                    icon: Icon(Icons.map_outlined, color: defaultIconColor, size: 16),
+                    label: "Nationwide Map",
+                    isMobile: isMobile,
+                    onTap: widget.onMapTap,
+                  ),
                 ),
                 if (isSuperAdmin)
-                  _buildHeroButton(
-                    icon: Icon(Icons.compare_arrows, color: defaultIconColor, size: 16),
-                    label: "Device Comparison",
-                    isMobile: isMobile,
-                    onTap: () => NavigationUtils.navigateTo(context, '/compare'),
+                  WebContextMenuLink(
+                    routePath: '/compare',
+                    label: 'Device Comparison',
+                    child: _buildHeroButton(
+                      icon: Icon(Icons.compare_arrows, color: defaultIconColor, size: 16),
+                      label: "Device Comparison",
+                      isMobile: isMobile,
+                      onTap: () => NavigationUtils.navigateTo(context, '/compare'),
+                    ),
                   ),
               ],
             ),
@@ -2723,12 +2744,16 @@ class _HeroSectionState extends State<HeroSection> {
               runSpacing: 12,
               alignment: isMobile ? WrapAlignment.center : WrapAlignment.start,
               children: [
-                _buildHeroButton(
-                  icon: const Icon(Icons.shield_outlined, color: Colors.white, size: 16),
-                  label: "KSDMA Portal",
-                  isMobile: isMobile,
-                  isPrimary: true,
-                  onTap: () => NavigationUtils.navigateTo(context, '/ksdma'),
+                WebContextMenuLink(
+                  routePath: '/ksdma',
+                  label: 'KSDMA Portal',
+                  child: _buildHeroButton(
+                    icon: const Icon(Icons.shield_outlined, color: Colors.white, size: 16),
+                    label: "KSDMA Portal",
+                    isMobile: isMobile,
+                    isPrimary: true,
+                    onTap: () => NavigationUtils.navigateTo(context, '/ksdma'),
+                  ),
                 ),
               ],
             ),

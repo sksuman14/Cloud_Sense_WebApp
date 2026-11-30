@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:cloud_sense_webapp/src/utils/navigation_utils.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 class Footer extends StatelessWidget {
   const Footer({super.key});
@@ -387,14 +388,18 @@ class Footer extends StatelessWidget {
   Widget _buildNavLink(BuildContext context, String title, String route, Color color) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10.0),
-      child: InkWell(
-        onTap: () => NavigationUtils.navigateTo(context, route),
-        child: Text(
-          title,
-          style: TextStyle(
-            color: color,
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
+      child: WebContextMenuLink(
+        routePath: route,
+        label: title,
+        child: InkWell(
+          onTap: () => NavigationUtils.navigateTo(context, route),
+          child: Text(
+            title,
+            style: TextStyle(
+              color: color,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
       ),

@@ -6,6 +6,7 @@ import 'package:cloud_sense_webapp/src/utils/auth_utils.dart';
 import 'package:cloud_sense_webapp/src/views/home/home_page.dart';
 import 'package:cloud_sense_webapp/src/services/app_update_service.dart';
 import 'package:cloud_sense_webapp/src/widgets/interactive_tour/interactive_app_tour.dart';
+import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -104,16 +105,20 @@ class _EndDrawerWidgetState extends State<EndDrawerWidget> {
               // 🔹 Logged-in user options
               if (userProvider.userEmail != null) ...[
                 if (DeviceUtils.adminEmails.contains(email)) ...[
-                  ListTile(
-                    leading: Icon(Icons.data_usage,
-                        color: isDarkMode ? Colors.white : Colors.black),
-                    title: const Text('My Data'),
-                    onTap: () async {
-                      Navigator.pop(context);
-                      await Future.delayed(const Duration(milliseconds: 200));
-                      Navigator.of(context, rootNavigator: true)
-                          .pushNamed('/admin');
-                    },
+                  WebContextMenuLink(
+                    routePath: '/admin',
+                    label: 'My Data (Admin)',
+                    child: ListTile(
+                      leading: Icon(Icons.data_usage,
+                          color: isDarkMode ? Colors.white : Colors.black),
+                      title: const Text('My Data'),
+                      onTap: () async {
+                        Navigator.pop(context);
+                        await Future.delayed(const Duration(milliseconds: 200));
+                        Navigator.of(context, rootNavigator: true)
+                            .pushNamed('/admin');
+                      },
+                    ),
                   ),
                   ListTile(
                     leading: Icon(
@@ -135,22 +140,26 @@ class _EndDrawerWidgetState extends State<EndDrawerWidget> {
                     },
                   ),
                 ] else ...[
-                  ListTile(
-                    leading: Icon(Icons.devices,
-                        color: isDarkMode ? Colors.white : Colors.black),
-                    title: const Text('My Devices'),
-                    onTap: () async {
-                      Navigator.pop(context);
-                      await Future.delayed(const Duration(milliseconds: 200));
+                  WebContextMenuLink(
+                    routePath: isSpecialUser ? '/deviceinfo' : '/devicelist',
+                    label: 'My Devices',
+                    child: ListTile(
+                      leading: Icon(Icons.devices,
+                          color: isDarkMode ? Colors.white : Colors.black),
+                      title: const Text('My Devices'),
+                      onTap: () async {
+                        Navigator.pop(context);
+                        await Future.delayed(const Duration(milliseconds: 200));
 
-                      if (isSpecialUser) {
-                        Navigator.of(context, rootNavigator: true)
-                            .pushNamed('/deviceinfo');
-                      } else {
-                        Navigator.of(context, rootNavigator: true)
-                            .pushNamed('/devicelist');
-                      }
-                    },
+                        if (isSpecialUser) {
+                          Navigator.of(context, rootNavigator: true)
+                              .pushNamed('/deviceinfo');
+                        } else {
+                          Navigator.of(context, rootNavigator: true)
+                              .pushNamed('/devicelist');
+                        }
+                      },
+                    ),
                   ),
 
                   ListTile(

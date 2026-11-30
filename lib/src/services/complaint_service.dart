@@ -444,7 +444,9 @@ class ComplaintService {
 
     debugPrint('[ComplaintService] POST $uri payload: $body');
 
-    final resp = await http.post(uri, headers: headers, body: body);
+    final resp = await http
+        .post(uri, headers: headers, body: body)
+        .timeout(const Duration(seconds: 20));
     debugPrint('[ComplaintService] POST $uri response (${resp.statusCode}): ${resp.body}');
     if (resp.statusCode != 201) {
       final err = _extractErrorMessage(resp);
@@ -541,7 +543,9 @@ class ComplaintService {
         : baseUri;
 
     final tokenType = useAccessToken ? 'ACCESS_TOKEN' : 'ID_TOKEN';
-    final resp = await http.get(uri, headers: headers);
+    final resp = await http
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 20));
 
     lastDebugInfo +=
         '\n\n[$tokenType] GET $uri\nHTTP ${resp.statusCode} => ${resp.body}';
@@ -643,14 +647,19 @@ class ComplaintService {
       'reopened',
     ];
 
-    for (final s in statusesToTry) {
-      try {
-        final list = await _fetchAccumulatedTickets(status: s, maxPages: 2);
-        for (final t in list) {
-          deduped[t.ticketId] = t;
+    final statusResults = await Future.wait(
+      statusesToTry.map((s) async {
+        try {
+          return await _fetchAccumulatedTickets(status: s, maxPages: 2);
+        } catch (err) {
+          debugPrint('[ComplaintService] Status query ($s) error: $err');
+          return <ComplaintTicket>[];
         }
-      } catch (err) {
-        debugPrint('[ComplaintService] Status query ($s) error: $err');
+      }),
+    );
+    for (final list in statusResults) {
+      for (final t in list) {
+        deduped[t.ticketId] = t;
       }
     }
 
@@ -730,7 +739,9 @@ class ComplaintService {
     try {
       final headers = await _getHeaders();
       final uri = Uri.parse('$apiBaseUrl/tickets/$ticketId');
-      final resp = await http.get(uri, headers: headers);
+      final resp = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       lastDebugInfo += '\n\nGET $uri\nHTTP ${resp.statusCode}\nResponse: ${resp.body}';
 
       if (resp.statusCode != 200) {
@@ -772,7 +783,9 @@ class ComplaintService {
         'note': optionalResolutionNote.trim(),
     });
 
-    final resp = await http.patch(uri, headers: headers, body: body);
+    final resp = await http
+        .patch(uri, headers: headers, body: body)
+        .timeout(const Duration(seconds: 20));
     if (resp.statusCode != 200) {
       final err = _extractErrorMessage(resp);
       throw Exception('Failed to update status: $err');
@@ -811,7 +824,9 @@ class ComplaintService {
       'attachments': attachments,
     });
 
-    final resp = await http.post(uri, headers: headers, body: body);
+    final resp = await http
+        .post(uri, headers: headers, body: body)
+        .timeout(const Duration(seconds: 20));
     if (resp.statusCode != 201) {
       final err = _extractErrorMessage(resp);
       throw Exception('Failed to send message: $err');
