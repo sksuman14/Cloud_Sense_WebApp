@@ -680,6 +680,30 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
     }
   }
 
+  /// Builds a table column heading with an informative hover tooltip.
+  Widget _buildColumnHeader(String title, String description, Color subtleColor) {
+    return Tooltip(
+      message: description,
+      waitDuration: const Duration(milliseconds: 200),
+      preferBelow: true,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      textStyle: const TextStyle(fontSize: 12, color: Colors.white, height: 1.35),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F172A),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(title),
+          const SizedBox(width: 4),
+          Icon(Icons.info_outline_rounded, size: 13, color: subtleColor.withOpacity(0.8)),
+        ],
+      ),
+    );
+  }
+
   /// Builds clean, uncongested chips for Detected Issues & Resolved Parameters.
   /// Shows the first chip + a "+N" counter with an informative tooltip when multiple.
   Widget _buildIssueChipsSummary(
@@ -2194,47 +2218,113 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                   horizontalMargin: 16,
                   columnSpacing: 18,
                   columns: [
-                    const DataColumn(label: Text('#')),
                     DataColumn(
-                      label: const Text('Sensor ID'),
+                      label: _buildColumnHeader(
+                        '#',
+                        'Serial number of the station in the current filtered list.',
+                        textSubtle,
+                      ),
+                    ),
+                    DataColumn(
+                      label: _buildColumnHeader(
+                        'Sensor ID',
+                        'Unique identifier of the weather station sensor. Use the copy icon to copy it.',
+                        textSubtle,
+                      ),
                       onSort: (_, __) => _onSort('Sensor ID'),
                     ),
                     DataColumn(
-                      label: const Text('Connectivity'),
+                      label: _buildColumnHeader(
+                        'Connectivity',
+                        'Shows whether the station is currently Online (sending recent data), Offline, or Unknown.',
+                        textSubtle,
+                      ),
                       onSort: (_, __) => _onSort('Connectivity Status'),
                     ),
                     DataColumn(
-                      label: const Text('Deployment Date'),
+                      label: _buildColumnHeader(
+                        'Deployment Date',
+                        'Date when the weather station was installed on site. Click to set, change, or clear.',
+                        textSubtle,
+                      ),
                       onSort: (_, __) => _onSort('Deployment Date'),
                     ),
                     DataColumn(
-                      label: const Text('Data Quality'),
+                      label: _buildColumnHeader(
+                        'Data Quality',
+                        'Overall sensor data health from Quality Check (QC): Good means normal readings; Corrected means data was flagged or adjusted.',
+                        textSubtle,
+                      ),
                       onSort: (_, __) => _onSort('Data Quality Status'),
                     ),
                     DataColumn(
-                      label: const Text('City'),
+                      label: _buildColumnHeader(
+                        'City',
+                        'City, tehsil, or site location where the station is installed.',
+                        textSubtle,
+                      ),
                       onSort: (_, __) => _onSort('City'),
                     ),
                     DataColumn(
-                      label: const Text('District'),
+                      label: _buildColumnHeader(
+                        'District',
+                        'Administrative district of the weather station.',
+                        textSubtle,
+                      ),
                       onSort: (_, __) => _onSort('District'),
                     ),
                     DataColumn(
-                      label: const Text('State'),
+                      label: _buildColumnHeader(
+                        'State',
+                        'State where the weather station is located.',
+                        textSubtle,
+                      ),
                       onSort: (_, __) => _onSort('State'),
                     ),
-                    const DataColumn(label: Text('Detected Issues')),
-                    const DataColumn(label: Text('Resolved Parameters')),
                     DataColumn(
-                      label: const Text('Status'),
+                      label: _buildColumnHeader(
+                        'Detected Issues',
+                        'Sensor parameters (such as Humidity, Pressure, or Temperature) currently flagged with issues by Quality Check.',
+                        textSubtle,
+                      ),
+                    ),
+                    DataColumn(
+                      label: _buildColumnHeader(
+                        'Resolved Parameters',
+                        'Parameters marked as fixed by an admin that are awaiting or have completed verification.',
+                        textSubtle,
+                      ),
+                    ),
+                    DataColumn(
+                      label: _buildColumnHeader(
+                        'Status',
+                        'Verification status: Pending means fixes are not yet verified; Verified means all resolved issues have been verified.',
+                        textSubtle,
+                      ),
                       onSort: (_, __) => _onSort('Verification Status'),
                     ),
                     DataColumn(
-                      label: const Text('Last Date'),
+                      label: _buildColumnHeader(
+                        'Last Date',
+                        'Date and time when the most recent FIX maintenance action was recorded.',
+                        textSubtle,
+                      ),
                       onSort: (_, __) => _onSort('Last Resolved Time'),
                     ),
-                    const DataColumn(label: Text('Resolved By')),
-                    const DataColumn(label: Text('Actions')),
+                    DataColumn(
+                      label: _buildColumnHeader(
+                        'Resolved By',
+                        'Name or email of the admin who recorded the latest FIX action.',
+                        textSubtle,
+                      ),
+                    ),
+                    DataColumn(
+                      label: _buildColumnHeader(
+                        'Actions',
+                        'Record FIX/VERIFY actions & remarks, set Deployment Date, or view Audit History for this station.',
+                        textSubtle,
+                      ),
+                    ),
                   ],
                   rows: List.generate(items.length, (index) {
                     final s = items[index];
