@@ -9,6 +9,7 @@ import 'package:cloud_sense_webapp/src/admin/master_maintenance_page.dart';
 
 import 'package:cloud_sense_webapp/src/auth/login_page.dart';
 import 'package:cloud_sense_webapp/src/services/push_notifications.dart';
+import 'package:cloud_sense_webapp/src/services/admin_notification_service.dart';
 import 'package:cloud_sense_webapp/src/utils/Shared_Add_Device.dart';
 import 'package:cloud_sense_webapp/src/views/dashboard/GPS.dart';
 import 'package:cloud_sense_webapp/src/views/dashboard/buffalodata.dart';
@@ -214,6 +215,13 @@ Future<void> manageNotificationSubscription() async {
 
     print("User logged in: $email");
     print("FCM Token: $token");
+
+    // Register FCM token with new role-aware notifications endpoint
+    await AdminNotificationService().registerFcmToken(token, action: 'subscribe');
+    await AdminNotificationService().initAndStartPolling();
+    FirebaseMessaging.instance.onTokenRefresh.listen((newToken) {
+      AdminNotificationService().registerFcmToken(newToken, action: 'subscribe');
+    });
 
     if (email == "05agriculture.05@gmail.com" ||
         DeviceUtils.isSuperAdmin(email)) {
@@ -685,6 +693,70 @@ Future<void> _initBackgroundServices() async {
     } catch (e) {
       print("Error listening to token refresh: $e");
     }
+  } else {
+    // Web: Request notification permission & register FCM token for background/closed OS notifications
+    try {
+      await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      ).timeout(const Duration(seconds: 4));
+      await manageNotificationSubscription();
+    } catch (e) {
+      print("Web notification setup error: $e");
+    }
+  }
+
+  // Foreground FCM listener (both Web & Mobile): update Bell badge + show floating alert
+  try {
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      AdminNotificationService().fetchNotifications(silent: true);
+      if (!kIsWeb) {
+        showNotification(message);
+      }
+      final title = message.notification?.title ?? message.data['title']?.toString() ?? 'Cloud Sense Alert';
+      final body = message.notification?.body ?? message.data['body']?.toString() ?? '';
+      final severity = (message.data['severity'] ?? '').toString().toUpperCase();
+      final navContext = appNavigatorKey.currentContext;
+      if (navContext != null && navContext.mounted) {
+        final bg = severity == 'CRITICAL'
+            ? const Color(0xFFEF4444)
+            : (severity == 'WARNING' ? const Color(0xFFF59E0B) : const Color(0xFF0284C7));
+        ScaffoldMessenger.maybeOf(navContext)?.showSnackBar(
+          SnackBar(
+            backgroundColor: bg,
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.all(16),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            duration: const Duration(seconds: 6),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                if (body.isNotEmpty)
+                  Text(body, style: const TextStyle(fontSize: 12, color: Colors.white)),
+              ],
+            ),
+            action: SnackBarAction(
+              label: 'View',
+              textColor: Colors.white,
+              onPressed: () {
+                appNavigatorKey.currentState?.pushNamed('/admin/health');
+              },
+            ),
+          ),
+        );
+      }
+    });
+
+    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      if (message.data.containsKey('alertType')) {
+        appNavigatorKey.currentState?.pushNamed('/admin/health');
+      }
+    });
+  } catch (e) {
+    print("Error setting up foreground/opened FCM listeners: $e");
   }
 }
 

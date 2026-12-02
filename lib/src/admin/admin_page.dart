@@ -11,6 +11,7 @@ import 'package:cloud_sense_webapp/src/views/devices/manually_add_device.dart';
 import 'package:cloud_sense_webapp/src/views/devices/qr_scan_add_device.dart';
 import 'package:cloud_sense_webapp/src/widgets/device_action_button.dart';
 import 'package:cloud_sense_webapp/src/services/complaint_notification_service.dart';
+import 'package:cloud_sense_webapp/src/widgets/admin_notification_bell.dart';
 import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 import 'package:flutter/foundation.dart';
@@ -3176,6 +3177,8 @@ int devicesToShow = 12;
         isDark ? Colors.white : Colors.black87; // Darker for high contrast
     final borderColor = isDark ? Colors.white24 : Colors.black12;
 
+    final isSmallAppBar = MediaQuery.of(context).size.width < 650;
+
     return Scaffold(
       backgroundColor: bgColor,
       appBar: AppBar(
@@ -3183,97 +3186,140 @@ int devicesToShow = 12;
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         backgroundColor: appBarColor,
+        titleSpacing: isSmallAppBar ? 0 : NavigationToolbar.kMiddleSpacing,
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: isDark ? strong : Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text(
-          'Admin Dashboard',
-          style: TextStyle(
-            color: isDark ? strong : Colors.white,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.2,
-            fontSize: getResponsiveFontSize(context, 18, 26),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Admin Dashboard',
+            style: TextStyle(
+              color: isDark ? strong : Colors.white,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.2,
+              fontSize: isSmallAppBar ? 16 : getResponsiveFontSize(context, 17, 26),
+            ),
           ),
         ),
         actions: [
-
-          WebContextMenuLink(
-            routePath: '/admin/email-campaigns',
-            label: 'Email & Campaign Portal',
-            child: IconButton(
-              tooltip: 'Email & Campaign Portal',
-              icon: Icon(Icons.campaign_rounded,
-                  color: isDark ? strong : Colors.white),
-              onPressed: () =>
-                  NavigationUtils.navigateTo(context, '/admin/email-campaigns'),
-            ),
-          ),
-          WebContextMenuLink(
-            routePath: '/admin/master-sheet',
-            label: 'Master Maintenance Sheet',
-            child: IconButton(
-              tooltip: 'Master Maintenance Sheet',
-              icon: Icon(Icons.table_chart_rounded,
-                  color: isDark ? strong : Colors.white),
-              onPressed: () =>
-                  NavigationUtils.navigateTo(context, '/admin/master-sheet'),
-            ),
-          ),
-          WebContextMenuLink(
-            routePath: '/admin/health',
-            label: 'Device Health Status',
-            child: IconButton(
-              tooltip: 'Device Health Status',
-              icon: Icon(Icons.health_and_safety_outlined,
-                  color: isDark ? strong : Colors.white),
-              onPressed: () =>
-                  NavigationUtils.navigateTo(context, '/admin/health'),
-            ),
+          AdminNotificationBell(
+            iconColor: isDark ? strong : Colors.white,
           ),
           AnimatedBuilder(
             animation: ComplaintNotificationService(),
             builder: (context, _) {
               final unread = ComplaintNotificationService().cachedAdminUnreadTotal;
-              return Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  WebContextMenuLink(
-                    routePath: '/admin/complaints',
-                    label: 'Support & Complaints',
-                    child: IconButton(
-                      tooltip: 'Support & Complaints',
-                      icon: Icon(Icons.support_agent_rounded,
-                          color: isDark ? strong : Colors.white),
-                      onPressed: () =>
-                          NavigationUtils.navigateTo(context, '/admin/complaints').then((_) {
-                            ComplaintNotificationService().refreshAdminUnread();
-                          }),
-                    ),
-                  ),
-                  if (unread > 0)
-                    Positioned(
-                      top: 4,
-                      right: 4,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEF4444),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                        child: Center(
-                          child: Text(
-                            '$unread',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w900,
-                            ),
+              return PopupMenuButton<String>(
+                tooltip: 'Admin Tools',
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(Icons.apps_rounded, color: isDark ? strong : Colors.white),
+                    if (unread > 0)
+                      Positioned(
+                        top: -2,
+                        right: -2,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFEF4444),
+                            shape: BoxShape.circle,
                           ),
                         ),
                       ),
+                  ],
+                ),
+                color: isDark ? const Color(0xFF132230) : Colors.white,
+                onSelected: (val) {
+                  if (val == 'campaigns') {
+                    NavigationUtils.navigateTo(context, '/admin/email-campaigns');
+                  } else if (val == 'master') {
+                    NavigationUtils.navigateTo(context, '/admin/master-sheet');
+                  } else if (val == 'health') {
+                    NavigationUtils.navigateTo(context, '/admin/health');
+                  } else if (val == 'complaints') {
+                    NavigationUtils.navigateTo(context, '/admin/complaints').then((_) {
+                      ComplaintNotificationService().refreshAdminUnread();
+                    });
+                  }
+                },
+                itemBuilder: (ctx) => [
+                  const PopupMenuItem(
+                    value: 'health',
+                    child: WebContextMenuLink(
+                      routePath: '/admin/health',
+                      label: 'Device Health Status',
+                      child: Row(
+                        children: [
+                          Icon(Icons.health_and_safety_outlined, size: 18, color: Color(0xFF10B981)),
+                          SizedBox(width: 10),
+                          Text('Device Health Status'),
+                        ],
+                      ),
                     ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'master',
+                    child: WebContextMenuLink(
+                      routePath: '/admin/master-sheet',
+                      label: 'Master Maintenance Sheet',
+                      child: Row(
+                        children: [
+                          Icon(Icons.table_chart_rounded, size: 18, color: Color(0xFF0284C7)),
+                          SizedBox(width: 10),
+                          Text('Master Maintenance Sheet'),
+                        ],
+                      ),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'complaints',
+                    child: WebContextMenuLink(
+                      routePath: '/admin/complaints',
+                      label: 'Support & Complaints',
+                      child: Row(
+                        children: [
+                          const Icon(Icons.support_agent_rounded, size: 18, color: Color(0xFFF59E0B)),
+                          const SizedBox(width: 10),
+                          const Expanded(child: Text('Support & Complaints')),
+                          if (unread > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEF4444),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '$unread',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'campaigns',
+                    child: WebContextMenuLink(
+                      routePath: '/admin/email-campaigns',
+                      label: 'Email & Campaign Portal',
+                      child: Row(
+                        children: [
+                          Icon(Icons.campaign_rounded, size: 18, color: Color(0xFF0284C7)),
+                          SizedBox(width: 10),
+                          Text('Email & Campaigns'),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               );
             },

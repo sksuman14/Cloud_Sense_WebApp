@@ -3,6 +3,7 @@ import 'package:cloud_sense_webapp/main.dart';
 import 'package:cloud_sense_webapp/src/utils/Shared_Add_Device.dart';
 import 'package:cloud_sense_webapp/src/utils/auth_guard.dart';
 import 'package:cloud_sense_webapp/src/utils/DeleteDevice.dart';
+import 'package:cloud_sense_webapp/src/services/admin_notification_service.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -33,18 +34,20 @@ class AuthUtils {
     print('DEBUG: isGoogleUser = $isGoogle');
 
     try {
-      await Amplify.Auth.signOut();
-      final userProvider = Provider.of<UserProvider>(context, listen: false);
-
+      // Unsubscribe FCM token BEFORE signing out while Cognito ID token is still valid
       try {
         final fcmToken = await FirebaseMessaging.instance.getToken();
         if (fcmToken != null) {
+          await AdminNotificationService().registerFcmToken(fcmToken, action: 'unsubscribe');
           await unsubscribeFromGpsSnsTopic(fcmToken);
-          // await unsubscribeFromSnsTopic(fcmToken);
         }
       } catch (fcmError) {
         print('FCM unsubscribe error (possibly blocked by browser): $fcmError');
       }
+      AdminNotificationService().stopPolling();
+
+      await Amplify.Auth.signOut();
+      final userProvider = Provider.of<UserProvider>(context, listen: false);
 
       userProvider.setUser(null);
 

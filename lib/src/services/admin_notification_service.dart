@@ -1,0 +1,352 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:amplify_auth_cognito/amplify_auth_cognito.dart';
+import 'package:amplify_flutter/amplify_flutter.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+class AdminNotificationSummary {
+  final int offline;
+  final int recovered;
+  final int weakSignal;
+  final int battery;
+  final int critical;
+
+  const AdminNotificationSummary({
+    this.offline = 0,
+    this.recovered = 0,
+    this.weakSignal = 0,
+    this.battery = 0,
+    this.critical = 0,
+  });
+
+  factory AdminNotificationSummary.fromJson(Map<String, dynamic> json) {
+    return AdminNotificationSummary(
+      offline: int.tryParse((json['offline'] ?? 0).toString()) ?? 0,
+      recovered: int.tryParse((json['recovered'] ?? 0).toString()) ?? 0,
+      weakSignal: int.tryParse((json['weakSignal'] ?? 0).toString()) ?? 0,
+      battery: int.tryParse((json['battery'] ?? 0).toString()) ?? 0,
+      critical: int.tryParse((json['critical'] ?? 0).toString()) ?? 0,
+    );
+  }
+}
+
+class AdminNotificationItem {
+  final String notificationId;
+  final String sortKey;
+  final String deviceIdTopic;
+  final String deviceId;
+  final String alertType;
+  final String severity;
+  final String state;
+  final String district;
+  final String city;
+  final String title;
+  final String message;
+  final Map<String, dynamic> metrics;
+  final String createdAt;
+  bool isRead;
+
+  AdminNotificationItem({
+    required this.notificationId,
+    required this.sortKey,
+    required this.deviceIdTopic,
+    required this.deviceId,
+    required this.alertType,
+    required this.severity,
+    required this.state,
+    required this.district,
+    required this.city,
+    required this.title,
+    required this.message,
+    required this.metrics,
+    required this.createdAt,
+    required this.isRead,
+  });
+
+  factory AdminNotificationItem.fromJson(Map<String, dynamic> json) {
+    final rawMetrics = json['metrics'];
+    return AdminNotificationItem(
+      notificationId: (json['notificationId'] ?? '').toString(),
+      sortKey: (json['sortKey'] ?? '').toString(),
+      deviceIdTopic: (json['deviceIdTopic'] ?? '').toString(),
+      deviceId: (json['deviceId'] ?? '').toString(),
+      alertType: (json['alertType'] ?? '').toString(),
+      severity: (json['severity'] ?? 'INFO').toString().toUpperCase(),
+      state: (json['state'] ?? '').toString(),
+      district: (json['district'] ?? '').toString(),
+      city: (json['city'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      message: (json['message'] ?? '').toString(),
+      metrics: rawMetrics is Map ? Map<String, dynamic>.from(rawMetrics) : const {},
+      createdAt: (json['createdAt'] ?? '').toString(),
+      isRead: json['isRead'] == true,
+    );
+  }
+}
+
+/// Manages Internal Admin Fleet Notifications & Role-Aware FCM Registration
+/// via `https://o24r1vgega.execute-api.us-east-1.amazonaws.com`.
+class AdminNotificationService extends ChangeNotifier {
+  static final AdminNotificationService _instance = AdminNotificationService._internal();
+  factory AdminNotificationService() => _instance;
+  AdminNotificationService._internal();
+
+  static const String baseUrl = 'https://o24r1vgega.execute-api.us-east-1.amazonaws.com';
+
+  bool _isAdminUser = false;
+  bool _isLoading = false;
+  String? _error;
+  int _unreadCount = 0;
+  AdminNotificationSummary _summary = const AdminNotificationSummary();
+  List<AdminNotificationItem> _notifications = [];
+  Timer? _pollTimer;
+
+  bool get isAdminUser => _isAdminUser;
+  bool get isLoading => _isLoading;
+  String? get error => _error;
+  int get unreadCount => _unreadCount;
+  AdminNotificationSummary get summary => _summary;
+  List<AdminNotificationItem> get notifications => List.unmodifiable(_notifications);
+
+  Future<String?> _getIdToken() async {
+    try {
+      final session = await Amplify.Auth.fetchAuthSession();
+      if (session is CognitoAuthSession) {
+        final raw = session.userPoolTokensResult.value.idToken.raw;
+        if (raw.isNotEmpty) return raw;
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('[AdminNotifications] Token fetch error: $e');
+    }
+    return null;
+  }
+
+  /// Checks Cognito ID Token `cognito:groups` claim for `"Admin"`.
+  Future<bool> checkCognitoAdminGroup() async {
+    final token = await _getIdToken();
+    if (token == null || token.isEmpty) {
+      _setAdminState(false);
+      return false;
+    }
+
+    try {
+      final parts = token.split('.');
+      if (parts.length >= 2) {
+        final normalized = base64Url.normalize(parts[1]);
+        final payload = utf8.decode(base64Url.decode(normalized));
+        final claims = jsonDecode(payload) as Map<String, dynamic>;
+        final rawGroups = claims['cognito:groups'];
+        List<String> groups = [];
+        if (rawGroups is List) {
+          groups = rawGroups.map((g) => g.toString()).toList();
+        } else if (rawGroups is String) {
+          groups = rawGroups.split(',').map((g) => g.trim()).toList();
+        }
+        final isAdmin = groups.contains('Admin');
+        _setAdminState(isAdmin);
+        return isAdmin;
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('[AdminNotifications] JWT decode error: $e');
+    }
+    _setAdminState(false);
+    return false;
+  }
+
+  void _setAdminState(bool value) {
+    if (_isAdminUser != value) {
+      _isAdminUser = value;
+      if (!value) {
+        _unreadCount = 0;
+        _notifications = [];
+        _summary = const AdminNotificationSummary();
+        stopPolling();
+      }
+      notifyListeners();
+    }
+  }
+
+  /// Initializes admin check and starts 90-second polling if user is in `Admin` group.
+  Future<void> initAndStartPolling() async {
+    final isAdmin = await checkCognitoAdminGroup();
+    if (!isAdmin) return;
+    await fetchNotifications();
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(seconds: 90), (_) {
+      fetchNotifications(silent: true);
+    });
+  }
+
+  void stopPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
+  /// GET /notifications
+  Future<void> fetchNotifications({
+    int limit = 30,
+    String? alertType,
+    String? severity,
+    String? state,
+    bool unreadOnly = false,
+    bool silent = false,
+  }) async {
+    if (!_isAdminUser) {
+      final isAdmin = await checkCognitoAdminGroup();
+      if (!isAdmin) return;
+    }
+
+    final token = await _getIdToken();
+    if (token == null) return;
+
+    if (!silent) {
+      _isLoading = true;
+      _error = null;
+      notifyListeners();
+    }
+
+    try {
+      final params = <String, String>{
+        'limit': limit.clamp(1, 100).toString(),
+        if (alertType != null && alertType.isNotEmpty) 'alertType': alertType,
+        if (severity != null && severity.isNotEmpty) 'severity': severity,
+        if (state != null && state.isNotEmpty) 'state': state,
+        if (unreadOnly) 'unreadOnly': 'true',
+      };
+
+      final uri = Uri.parse('$baseUrl/notifications').replace(queryParameters: params);
+      final resp = await http.get(
+        uri,
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Accept': 'application/json',
+        },
+      ).timeout(const Duration(seconds: 20));
+
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body) as Map<String, dynamic>;
+        _unreadCount = int.tryParse((data['unreadCount'] ?? 0).toString()) ?? 0;
+        if (data['summary'] is Map) {
+          _summary = AdminNotificationSummary.fromJson(
+            Map<String, dynamic>.from(data['summary'] as Map),
+          );
+        }
+        final rawList = data['notifications'];
+        if (rawList is List) {
+          _notifications = rawList
+              .whereType<Map>()
+              .map((e) => AdminNotificationItem.fromJson(Map<String, dynamic>.from(e)))
+              .toList();
+        }
+        _error = null;
+      } else if (resp.statusCode == 403) {
+        _setAdminState(false);
+      } else {
+        _error = 'Failed to load notifications (HTTP ${resp.statusCode})';
+      }
+    } catch (e) {
+      if (!silent) _error = 'Failed to load notifications: $e';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// PATCH /notifications/read (specific IDs)
+  Future<void> markAsRead(List<String> notificationIds) async {
+    if (notificationIds.isEmpty) return;
+    final token = await _getIdToken();
+    if (token == null) return;
+
+    try {
+      final resp = await http
+          .patch(
+            Uri.parse('$baseUrl/notifications/read'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'notificationIds': notificationIds}),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (resp.statusCode == 200) {
+        int decremented = 0;
+        for (final item in _notifications) {
+          if (notificationIds.contains(item.notificationId) && !item.isRead) {
+            item.isRead = true;
+            decremented++;
+          }
+        }
+        _unreadCount = (_unreadCount - decremented).clamp(0, 9999);
+        notifyListeners();
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('[AdminNotifications] markAsRead error: $e');
+    }
+  }
+
+  /// PATCH /notifications/read (markAll: true)
+  Future<void> markAllAsRead() async {
+    final token = await _getIdToken();
+    if (token == null) return;
+
+    try {
+      final resp = await http
+          .patch(
+            Uri.parse('$baseUrl/notifications/read'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'markAll': true}),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (resp.statusCode == 200) {
+        for (final item in _notifications) {
+          item.isRead = true;
+        }
+        _unreadCount = 0;
+        notifyListeners();
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('[AdminNotifications] markAllAsRead error: $e');
+    }
+  }
+
+  /// POST /notifications/fcm (subscribe or unsubscribe)
+  Future<bool> registerFcmToken(String fcmToken, {String action = 'subscribe'}) async {
+    if (fcmToken.trim().isEmpty) return false;
+    print('[AdminNotifications] FCM Token ($action): $fcmToken');
+    final token = await _getIdToken();
+    if (token == null) {
+      print('[AdminNotifications] Cognito ID Token is null — skipping FCM $action');
+      return false;
+    }
+    print('[AdminNotifications] Cognito ID Token: $token');
+
+    try {
+      final resp = await http
+          .post(
+            Uri.parse('$baseUrl/notifications/fcm'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'fcmToken': fcmToken,
+              'action': action,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      print('[AdminNotifications] FCM $action => HTTP ${resp.statusCode}: ${resp.body}');
+      return resp.statusCode == 200;
+    } catch (e) {
+      print('[AdminNotifications] FCM $action error: $e');
+      return false;
+    }
+  }
+}

@@ -995,14 +995,16 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
         ],
       ),
       body: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: isMobile ? 10 : 20,
-            vertical: isMobile ? 8 : 14,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+        child: Builder(
+          builder: (context) {
+            final pad = EdgeInsets.symmetric(
+              horizontal: isMobile ? 10 : 20,
+              vertical: isMobile ? 8 : 14,
+            );
+            final bodyColumn = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: isSmallScreen ? MainAxisSize.min : MainAxisSize.max,
+              children: [
               // Top Controls & Stats Card
               Container(
                 padding: EdgeInsets.all(isMobile ? 12 : 16),
@@ -1192,8 +1194,9 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
             const SizedBox(height: 14),
 
             // 2. Main Data Section Card (Table/Cards with integrated header and footer)
-            Expanded(
-              child: Container(
+            Builder(
+              builder: (context) {
+                final dataCard = Container(
                 decoration: BoxDecoration(
                   color: cardBg,
                   borderRadius: BorderRadius.circular(14),
@@ -1210,6 +1213,7 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                   borderRadius: BorderRadius.circular(14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: isSmallScreen ? MainAxisSize.min : MainAxisSize.max,
                     children: [
                       // Card Sub-Header Bar
                       Container(
@@ -1380,101 +1384,111 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                       ),
 
                       // Main Content Area
-                      Expanded(
-                        child: _isLoading
-                            ? const Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    CircularProgressIndicator(strokeWidth: 3),
-                                    SizedBox(height: 16),
-                                    Text('Loading sensor maintenance records...', style: TextStyle(fontWeight: FontWeight.w600)),
-                                  ],
-                                ),
-                              )
-                            : _errorMessage != null
-                                ? Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(24),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.all(16),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFEF4444).withOpacity(0.12),
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Icon(Icons.cloud_off_rounded, size: 40, color: Color(0xFFEF4444)),
-                                          ),
-                                          const SizedBox(height: 14),
-                                          Text(
-                                            _errorMessage!,
-                                            style: TextStyle(color: textStrong, fontSize: 14, fontWeight: FontWeight.w600),
-                                            textAlign: TextAlign.center,
-                                          ),
-                                          const SizedBox(height: 16),
-                                          ElevatedButton.icon(
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: const Color(0xFF0284C7),
-                                              foregroundColor: Colors.white,
-                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                            ),
-                                            onPressed: () => _loadDistrictsAndSensors(_selectedState ?? 'Punjab'),
-                                            icon: const Icon(Icons.refresh_rounded, size: 18),
-                                            label: const Text('Retry'),
-                                          ),
-                                        ],
-                                      ),
+                      Builder(
+                        builder: (context) {
+                          final content = _isLoading
+                              ? const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 48),
+                                  child: Center(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        CircularProgressIndicator(strokeWidth: 3),
+                                        SizedBox(height: 16),
+                                        Text('Loading sensor maintenance records...', style: TextStyle(fontWeight: FontWeight.w600)),
+                                      ],
                                     ),
-                                  )
-                                : filtered.isEmpty
-                                    ? Center(
+                                  ),
+                                )
+                              : _errorMessage != null
+                                  ? Center(
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(24),
                                         child: Column(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Icon(Icons.filter_alt_off_rounded, size: 48, color: textSubtle.withOpacity(0.5)),
-                                            const SizedBox(height: 12),
-                                            Text(
-                                              'No sensor records match your filter criteria.',
-                                              style: TextStyle(color: textSubtle, fontSize: 14, fontWeight: FontWeight.w500),
-                                            ),
-                                            if (_searchQuery.isNotEmpty || _issueFilter != 'All') ...[
-                                              const SizedBox(height: 10),
-                                              TextButton(
-                                                onPressed: () {
-                                                  setState(() {
-                                                    _searchController.clear();
-                                                    _searchQuery = '';
-                                                    _issueFilter = 'All';
-                                                  });
-                                                },
-                                                child: const Text('Reset All Filters'),
+                                            Container(
+                                              padding: const EdgeInsets.all(16),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFEF4444).withOpacity(0.12),
+                                                shape: BoxShape.circle,
                                               ),
-                                            ],
+                                              child: const Icon(Icons.cloud_off_rounded, size: 40, color: Color(0xFFEF4444)),
+                                            ),
+                                            const SizedBox(height: 14),
+                                            Text(
+                                              _errorMessage!,
+                                              style: TextStyle(color: textStrong, fontSize: 14, fontWeight: FontWeight.w600),
+                                              textAlign: TextAlign.center,
+                                            ),
+                                            const SizedBox(height: 16),
+                                            ElevatedButton.icon(
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: const Color(0xFF0284C7),
+                                                foregroundColor: Colors.white,
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                              ),
+                                              onPressed: () => _loadDistrictsAndSensors(_selectedState ?? 'Punjab'),
+                                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                                              label: const Text('Retry'),
+                                            ),
                                           ],
                                         ),
-                                      )
-                                    : effectiveIsTableView
-                                        ? _buildExcelDataTable(
-                                            items: pageItems,
-                                            startIndex: startIndex,
-                                            isDark: isDark,
-                                            cardBg: cardBg,
-                                            borderColor: borderColor,
-                                            textStrong: textStrong,
-                                            textSubtle: textSubtle,
-                                          )
-                                        : _buildCardsView(
-                                            items: pageItems,
-                                            startIndex: startIndex,
-                                            isDark: isDark,
-                                            cardBg: cardBg,
-                                            surfaceBg: surfaceBg,
-                                            borderColor: borderColor,
-                                            textStrong: textStrong,
-                                            textSubtle: textSubtle,
+                                      ),
+                                    )
+                                  : filtered.isEmpty
+                                      ? Padding(
+                                          padding: const EdgeInsets.symmetric(vertical: 48),
+                                          child: Center(
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.filter_alt_off_rounded, size: 48, color: textSubtle.withOpacity(0.5)),
+                                                const SizedBox(height: 12),
+                                                Text(
+                                                  'No sensor records match your filter criteria.',
+                                                  style: TextStyle(color: textSubtle, fontSize: 14, fontWeight: FontWeight.w500),
+                                                ),
+                                                if (_searchQuery.isNotEmpty || _issueFilter != 'All') ...[
+                                                  const SizedBox(height: 10),
+                                                  TextButton(
+                                                    onPressed: () {
+                                                      setState(() {
+                                                        _searchController.clear();
+                                                        _searchQuery = '';
+                                                        _issueFilter = 'All';
+                                                      });
+                                                    },
+                                                    child: const Text('Reset All Filters'),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
                                           ),
+                                        )
+                                      : effectiveIsTableView
+                                          ? _buildExcelDataTable(
+                                              items: pageItems,
+                                              startIndex: startIndex,
+                                              isDark: isDark,
+                                              cardBg: cardBg,
+                                              borderColor: borderColor,
+                                              textStrong: textStrong,
+                                              textSubtle: textSubtle,
+                                            )
+                                          : _buildCardsView(
+                                              items: pageItems,
+                                              startIndex: startIndex,
+                                              isDark: isDark,
+                                              cardBg: cardBg,
+                                              surfaceBg: surfaceBg,
+                                              borderColor: borderColor,
+                                              textStrong: textStrong,
+                                              textSubtle: textSubtle,
+                                              shrinkWrap: isSmallScreen,
+                                            );
+                          return isSmallScreen ? content : Expanded(child: content);
+                        },
                       ),
 
                       // Integrated Footer Pagination Bar
@@ -1572,14 +1586,20 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                     ],
                   ),
                 ),
-              ),
+              );
+              return isSmallScreen ? dataCard : Expanded(child: dataCard);
+              },
             ),
           ],
+        );
+            return isSmallScreen
+                ? SingleChildScrollView(padding: pad, child: bodyColumn)
+                : Padding(padding: pad, child: bodyColumn);
+          },
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   /// Builds the 4 KPI stat cards at the top of the page.
   Widget _buildKpiCardsRow({
@@ -1845,8 +1865,11 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
     required Color borderColor,
     required Color textStrong,
     required Color textSubtle,
+    bool shrinkWrap = false,
   }) {
     return ListView.builder(
+      shrinkWrap: shrinkWrap,
+      physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
       padding: const EdgeInsets.all(12),
       itemCount: items.length,
       itemBuilder: (context, index) {

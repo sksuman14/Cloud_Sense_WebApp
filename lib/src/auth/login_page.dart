@@ -155,28 +155,9 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
 
         print("✅ User logged in: $email");
 
-        // 🔹 Get FCM Token and subscribe to appropriate SNS topic
+        // 🔹 Register FCM Token with Admin Notifications (/notifications/fcm) & SNS topics
         try {
-          String? token = await FirebaseMessaging.instance.getToken();
-          if (token != null) {
-            if (email == "05agriculture.05@gmail.com") {
-              print("Subscribing $email to GPS SNS topic.");
-              await subscribeToGpsSnsTopic(token);
-              await prefs.setBool('isGpsTokenSubscribed', true);
-
-              bool? wasGpsSubscribed = prefs.getBool('isGpsTokenSubscribed');
-              if (wasGpsSubscribed == true) {
-                await unsubscribeFromGpsSnsTopic(token);
-                await prefs.remove('isGpsTokenSubscribed');
-              }
-            } else {
-              bool? wasGpsSubscribed = prefs.getBool('isGpsTokenSubscribed');
-              if (wasGpsSubscribed == true) {
-                await unsubscribeFromGpsSnsTopic(token);
-                await prefs.remove('isGpsTokenSubscribed');
-              }
-            }
-          }
+          await manageNotificationSubscription();
         } catch (fcmError) {
           print(
               "FCM Token error during login (possibly blocked by browser): $fcmError");
@@ -261,6 +242,11 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
           final userProvider =
               Provider.of<UserProvider>(context, listen: false);
           userProvider.setUser(email);
+          try {
+            await manageNotificationSubscription();
+          } catch (fcmError) {
+            safePrint('FCM registration error after Google sign-in: $fcmError');
+          }
         }
         if (AppTourGuide.isTourActive && AppTourGuide.currentStep == 1) {
           AppTourGuide.nextStep(context);
@@ -1401,6 +1387,11 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
           final userProvider =
               Provider.of<UserProvider>(context, listen: false);
           userProvider.setUser(email);
+          try {
+            await manageNotificationSubscription();
+          } catch (fcmError) {
+            print('FCM registration error after migration sign-in: $fcmError');
+          }
           _showSnackbar(
             'Account migrated! Welcome to the new system.',
             isError: false,

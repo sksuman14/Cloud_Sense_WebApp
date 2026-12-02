@@ -521,10 +521,7 @@ class _AdminEmailCampaignsPageState extends State<AdminEmailCampaignsPage> {
                         const Color(0xFFF59E0B),
                       ),
                     ),
-                    Text(
-                      'Auto Welcome Emails active on Cognito PostConfirmation',
-                      style: TextStyle(color: textSubtle, fontSize: 11.5),
-                    ),
+                   
                   ],
                 ),
     );
