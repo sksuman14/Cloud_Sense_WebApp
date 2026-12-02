@@ -2495,12 +2495,6 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                               ),
                               const SizedBox(width: 4),
                               IconButton(
-                                icon: const Icon(Icons.event_available_rounded, size: 16),
-                                tooltip: 'Set Deployment Date',
-                                onPressed: () => _showDeploymentDateDialog(s),
-                              ),
-                              const SizedBox(width: 4),
-                              IconButton(
                                 icon: const Icon(Icons.history_rounded, size: 16),
                                 tooltip: 'History',
                                 onPressed: () => _openHistoryDialog(sensorId: sensorId),
