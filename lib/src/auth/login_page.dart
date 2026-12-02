@@ -573,6 +573,8 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
       }
     } on AuthException catch (e) {
       _showSnackbar(e.message); // 🔴 Snackbar only for error
+    } catch (e) {
+      _showSnackbar(e.toString());
     } finally {
       setState(() {
         _isLoading = false;
@@ -631,8 +633,8 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
       //   await prefs.setBool('isAnomalyTokenSubscribed', true);
       // }
       bool? wasGpsSubscribed = prefs.getBool('isGpsTokenSubscribed');
-      if (wasGpsSubscribed == true) {
-        await unsubscribeFromGpsSnsTopic(token!);
+      if (wasGpsSubscribed == true && token != null) {
+        await unsubscribeFromGpsSnsTopic(token);
         await prefs.remove('isGpsTokenSubscribed');
       }
 
@@ -646,6 +648,9 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
       setState(() {
         _errorMessage = e.message;
       });
+      _showSnackbar(e.message);
+    } catch (e) {
+      _showSnackbar(e.toString());
     } finally {
       setState(() {
         _isLoading = false;

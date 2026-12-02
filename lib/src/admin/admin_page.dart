@@ -3199,6 +3199,17 @@ int devicesToShow = 12;
         actions: [
 
           WebContextMenuLink(
+            routePath: '/admin/email-campaigns',
+            label: 'Email & Campaign Portal',
+            child: IconButton(
+              tooltip: 'Email & Campaign Portal',
+              icon: Icon(Icons.campaign_rounded,
+                  color: isDark ? strong : Colors.white),
+              onPressed: () =>
+                  NavigationUtils.navigateTo(context, '/admin/email-campaigns'),
+            ),
+          ),
+          WebContextMenuLink(
             routePath: '/admin/master-sheet',
             label: 'Master Maintenance Sheet',
             child: IconButton(

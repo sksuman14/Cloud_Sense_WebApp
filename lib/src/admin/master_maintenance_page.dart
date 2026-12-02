@@ -2656,7 +2656,7 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
   @override
   void initState() {
     super.initState();
-    _fixedByController = TextEditingController(text: widget.adminEmail ?? 'Admin');
+    _fixedByController = TextEditingController();
     _remarksController = TextEditingController(text: (widget.sensor['Remarks'] ?? '').toString());
     _tabController = TabController(length: 2, vsync: this);
 
@@ -3096,6 +3096,8 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
                 style: TextStyle(color: textStrong, fontSize: 12.5),
                 decoration: InputDecoration(
                   labelText: 'Action Performed By (Required)',
+                  hintText: 'Enter your name...',
+                  hintStyle: TextStyle(color: textSubtle.withOpacity(0.7), fontSize: 11.5),
                   labelStyle: TextStyle(color: textSubtle, fontSize: 11.5),
                   prefixIcon: const Icon(Icons.person_outline_rounded, size: 17),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
