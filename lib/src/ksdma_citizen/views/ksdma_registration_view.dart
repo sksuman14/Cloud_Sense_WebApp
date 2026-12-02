@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'dart:typed_data';
 import 'package:universal_html/html.dart' as html;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -45,6 +45,10 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
   final MapController _mapController = MapController();
   bool _isMapSatellite = false;
   bool _isLocatingGPS = false;
+  Uint8List? _selectedPhotoBytes;
+  String? _selectedPhotoContentType;
+  String? _selectedPhotoName;
+  bool _isSubmitting = false;
 
   void _onMapTapped(LatLng point) {
     final state = Provider.of<KsdmaStateService>(context, listen: false);
@@ -175,9 +179,7 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
     final center = state.getDistrictCenterFromDb(initialDist);
     _latController = TextEditingController(text: center.lat.toStringAsFixed(4));
     _lngController = TextEditingController(text: center.lng.toStringAsFixed(4));
-    _photoUrlController = TextEditingController(
-      text: 'https://images.unsplash.com/photo-1590055531615-f16d36ffe8ec?auto=format&fit=crop&w=400&q=80',
-    );
+    _photoUrlController = TextEditingController();
   }
 
   @override
@@ -964,18 +966,23 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
       if (result != null && result.files.isNotEmpty) {
         final file = result.files.first;
         if (file.bytes != null) {
-          if (file.bytes!.length > 150 * 1024) {
-            _showError('⚠️ Selected photo is too large (${(file.bytes!.length / 1024).round()} KB). Please select an image under 150 KB to avoid upload issues.');
+          if (file.bytes!.length > 5 * 1024 * 1024) {
+            _showError('⚠️ Selected photo is too large (${(file.bytes!.length / (1024 * 1024)).toStringAsFixed(1)} MB). Please select an image under 5 MB.');
             return;
           }
-          final base64Str = base64Encode(file.bytes!);
           final ext = (file.extension ?? 'jpg').toLowerCase();
-          final mime = ext == 'png' ? 'image/png' : 'image/jpeg';
-          final dataUrl = 'data:$mime;base64,$base64Str';
+          final mime = ext == 'png'
+              ? 'image/png'
+              : ext == 'webp'
+                  ? 'image/webp'
+                  : 'image/jpeg';
           setState(() {
-            _photoUrlController.text = dataUrl;
+            _selectedPhotoBytes = file.bytes;
+            _selectedPhotoContentType = mime;
+            _selectedPhotoName = file.name;
+            _photoUrlController.clear();
           });
-          _showToast('📸 Device photo selected from your device successfully!');
+          _showToast('📸 Photo "${file.name}" selected successfully!');
         }
       }
     } catch (e) {
@@ -983,8 +990,34 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
     }
   }
 
-  void _showZoomDialog(String imageUrl) {
-    if (imageUrl.isEmpty) return;
+  Widget _buildPhotoImage({double? width, double? height, BoxFit fit = BoxFit.cover}) {
+    if (_selectedPhotoBytes != null) {
+      return Image.memory(
+        _selectedPhotoBytes!,
+        width: width,
+        height: height,
+        fit: fit,
+      );
+    }
+    final imageUrl = _photoUrlController.text.trim().isNotEmpty
+        ? _photoUrlController.text.trim()
+        : 'https://images.unsplash.com/photo-1590055531615-f16d36ffe8ec?auto=format&fit=crop&w=400&q=80';
+    return Image.network(
+      imageUrl,
+      width: width,
+      height: height,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Container(
+        width: width,
+        height: height,
+        color: Colors.grey.shade300,
+        padding: width == null ? const EdgeInsets.all(40) : EdgeInsets.zero,
+        child: const Icon(Icons.broken_image, color: Colors.grey, size: 40),
+      ),
+    );
+  }
+
+  void _showZoomDialog() {
     showDialog(
       context: context,
       builder: (context) => Dialog(
@@ -999,22 +1032,7 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
               maxScale: 4.0,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.network(
-                  imageUrl,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => Container(
-                    color: Colors.grey.shade900,
-                    padding: const EdgeInsets.all(40),
-                    child: const Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.broken_image, color: Colors.white, size: 48),
-                        SizedBox(height: 8),
-                        Text('Image preview unavailable', style: TextStyle(color: Colors.white)),
-                      ],
-                    ),
-                  ),
-                ),
+                child: _buildPhotoImage(fit: BoxFit.contain),
               ),
             ),
             Positioned(
@@ -1054,12 +1072,7 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   GestureDetector(
-                    onTap: () {
-                      final url = _photoUrlController.text.trim().isNotEmpty
-                          ? _photoUrlController.text.trim()
-                          : 'https://images.unsplash.com/photo-1590055531615-f16d36ffe8ec?auto=format&fit=crop&w=400&q=80';
-                      _showZoomDialog(url);
-                    },
+                    onTap: _showZoomDialog,
                     child: Tooltip(
                       message: '🔍 Click to Zoom Photo',
                       child: MouseRegion(
@@ -1069,20 +1082,7 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(8),
-                              child: Image.network(
-                                _photoUrlController.text.trim().isNotEmpty
-                                    ? _photoUrlController.text.trim()
-                                    : 'https://images.unsplash.com/photo-1590055531615-f16d36ffe8ec?auto=format&fit=crop&w=400&q=80',
-                                width: 120,
-                                height: 120,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
-                                  width: 120,
-                                  height: 120,
-                                  color: Colors.grey.shade300,
-                                  child: const Icon(Icons.broken_image, color: Colors.grey),
-                                ),
-                              ),
+                              child: _buildPhotoImage(width: 120, height: 120, fit: BoxFit.cover),
                             ),
                             Container(
                               padding: const EdgeInsets.all(4),
@@ -1102,10 +1102,10 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
                       children: [
                         const Text('Upload Device Site Photo *', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                         const SizedBox(height: 4),
-                        const Text('Select an actual photo of your weather instrument taken from your Mobile camera or Gallery.', style: TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                        const Text('Select an actual photo of your weather instrument taken from your Mobile camera or Gallery (max 5 MB).', style: TextStyle(fontSize: 11, color: Colors.blueGrey)),
                         const SizedBox(height: 10),
                         ElevatedButton.icon(
-                          onPressed: _pickDevicePhoto,
+                          onPressed: _isSubmitting ? null : _pickDevicePhoto,
                           icon: const Icon(Icons.camera_alt_outlined, size: 18),
                           label: const Text('📁 Select Photo from Mobile / Computer', style: TextStyle(fontWeight: FontWeight.bold)),
                           style: ElevatedButton.styleFrom(
@@ -1114,13 +1114,43 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                           ),
                         ),
+                        if (_selectedPhotoBytes != null) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              const Icon(Icons.check_circle, color: Color(0xFF16A34A), size: 16),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Selected: ${_selectedPhotoName ?? 'photo.jpg'} (${(_selectedPhotoBytes!.length / 1024).round()} KB)',
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF166534)),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _isSubmitting
+                                    ? null
+                                    : () => setState(() {
+                                          _selectedPhotoBytes = null;
+                                          _selectedPhotoContentType = null;
+                                          _selectedPhotoName = null;
+                                        }),
+                                child: const Text('Clear', style: TextStyle(fontSize: 11)),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         TextField(
                           controller: _photoUrlController,
-                          onChanged: (_) => setState(() {}),
+                          onChanged: (_) => setState(() {
+                            _selectedPhotoBytes = null;
+                            _selectedPhotoContentType = null;
+                            _selectedPhotoName = null;
+                          }),
                           decoration: const InputDecoration(
-                            labelText: 'Photo URL / Data Link',
-                            hintText: 'https://... or selected file data',
+                            labelText: 'Or Paste Direct Photo URL',
+                            hintText: 'https://...',
                             prefixIcon: Icon(Icons.link, size: 16),
                             border: OutlineInputBorder(),
                             isDense: true,
@@ -1158,77 +1188,108 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
         Row(
           children: [
             OutlinedButton(
-              onPressed: () => setState(() => _currentStep = 2),
+              onPressed: _isSubmitting ? null : () => setState(() => _currentStep = 2),
               child: const Text('Back'),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: ElevatedButton(
-                onPressed: () async {
-                  if (_nicknameController.text.trim().isEmpty) {
-                    _showError('⚠️ Instrument Name / Nickname is mandatory!');
-                    return;
-                  }
-                  if (_mobileController.text.trim().isEmpty) {
-                    _showError('⚠️ Mobile Number is mandatory!');
-                    return;
-                  }
-                  if (_districtController.text.trim().isEmpty || _talukController.text.trim().isEmpty || _gpController.text.trim().isEmpty || _villageController.text.trim().isEmpty) {
-                    _showError('⚠️ Geographic Location details (District, Taluk, Panchayat, Village) are mandatory!');
-                    return;
-                  }
-                  if (!_confirmedImdProtocol) {
-                    _showError('⚠️ Please check the confirmation box to confirm observation protocol!');
-                    return;
-                  }
+                onPressed: _isSubmitting
+                    ? null
+                    : () async {
+                        if (_nicknameController.text.trim().isEmpty) {
+                          _showError('⚠️ Instrument Name / Nickname is mandatory!');
+                          return;
+                        }
+                        if (_mobileController.text.trim().isEmpty) {
+                          _showError('⚠️ Mobile Number is mandatory!');
+                          return;
+                        }
+                        if (_districtController.text.trim().isEmpty || _talukController.text.trim().isEmpty || _gpController.text.trim().isEmpty || _villageController.text.trim().isEmpty) {
+                          _showError('⚠️ Geographic Location details (District, Taluk, Panchayat, Village) are mandatory!');
+                          return;
+                        }
+                        if (!_confirmedImdProtocol) {
+                          _showError('⚠️ Please check the confirmation box to confirm observation protocol!');
+                          return;
+                        }
 
-                  final state = Provider.of<KsdmaStateService>(context, listen: false);
-                  final prefix = _selectedType == InstrumentType.rainGauge
-                      ? 'RG'
-                      : _selectedType == InstrumentType.maxMinThermometer
-                          ? 'TM'
-                          : _selectedType == InstrumentType.riverGauge
-                              ? 'RL'
-                              : 'WT';
-                  final stationId = '$prefix-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+                        final state = Provider.of<KsdmaStateService>(context, listen: false);
+                        final prefix = _selectedType == InstrumentType.rainGauge
+                            ? 'RG'
+                            : _selectedType == InstrumentType.maxMinThermometer
+                                ? 'TM'
+                                : _selectedType == InstrumentType.riverGauge
+                                    ? 'RL'
+                                    : 'WT';
+                        final stationId = '$prefix-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
 
-                  final photoUrl = _photoUrlController.text.trim().isNotEmpty
-                      ? _photoUrlController.text.trim()
-                      : 'https://images.unsplash.com/photo-1590055531615-f16d36ffe8ec?auto=format&fit=crop&w=400&q=80';
+                        setState(() => _isSubmitting = true);
+                        try {
+                          String photoUrl;
+                          if (_selectedPhotoBytes != null) {
+                            final uploadedUrl = await state.apiService.uploadStationPhotoToS3(
+                              bytes: _selectedPhotoBytes!,
+                              contentType: _selectedPhotoContentType ?? 'image/jpeg',
+                              stationId: stationId,
+                            );
+                            if (uploadedUrl == null || uploadedUrl.isEmpty) {
+                              _showError('⚠️ Failed to upload photo. Please check your internet connection and try again.');
+                              return;
+                            }
+                            photoUrl = uploadedUrl;
+                          } else {
+                            final typedUrl = _photoUrlController.text.trim();
+                            photoUrl = (typedUrl.startsWith('http://') || typedUrl.startsWith('https://'))
+                                ? typedUrl
+                                : 'https://images.unsplash.com/photo-1590055531615-f16d36ffe8ec?auto=format&fit=crop&w=400&q=80';
+                          }
 
-                  final newStation = KsdmaStation(
-                    stationId: stationId,
-                    ownerUserId: state.currentUser.userId.isEmpty ? 'usr_admin_hq' : state.currentUser.userId,
-                    ownerName: state.currentUser.fullName,
-                    ownerCategory: state.currentUser.category,
-                    category: StationCategory.manual,
-                    instrumentType: _selectedType,
-                    deviceMake: _makeModelController.text.isNotEmpty ? _makeModelController.text : _selectedType.displayName,
-                    measurementLocation: _nicknameController.text.isNotEmpty ? _nicknameController.text : 'Main Site',
-                    devicePhotoUrl: photoUrl,
-                    latitude: double.tryParse(_latController.text) ?? state.getDistrictCenterFromDb(_districtController.text).lat,
-                    longitude: double.tryParse(_lngController.text) ?? state.getDistrictCenterFromDb(_districtController.text).lng,
-                    district: _districtController.text.trim(),
-                    taluk: _talukController.text.trim(),
-                    gramaPanchayat: _gpController.text.trim(),
-                    village: _villageController.text.trim(),
-                    approvalStatus: ApprovalStatus.pending,
-                    createdAt: DateTime.now(),
-                  );
+                          final newStation = KsdmaStation(
+                            stationId: stationId,
+                            ownerUserId: state.currentUser.userId.isEmpty ? 'usr_admin_hq' : state.currentUser.userId,
+                            ownerName: state.currentUser.fullName,
+                            ownerCategory: state.currentUser.category,
+                            category: StationCategory.manual,
+                            instrumentType: _selectedType,
+                            deviceMake: _makeModelController.text.isNotEmpty ? _makeModelController.text : _selectedType.displayName,
+                            measurementLocation: _nicknameController.text.isNotEmpty ? _nicknameController.text : 'Main Site',
+                            devicePhotoUrl: photoUrl,
+                            latitude: double.tryParse(_latController.text) ?? state.getDistrictCenterFromDb(_districtController.text).lat,
+                            longitude: double.tryParse(_lngController.text) ?? state.getDistrictCenterFromDb(_districtController.text).lng,
+                            district: _districtController.text.trim(),
+                            taluk: _talukController.text.trim(),
+                            gramaPanchayat: _gpController.text.trim(),
+                            village: _villageController.text.trim(),
+                            approvalStatus: ApprovalStatus.pending,
+                            createdAt: DateTime.now(),
+                          );
 
-                  await state.registerStation(newStation);
+                          await state.registerStation(newStation);
 
-                  if (context.mounted) {
-                    _showToast('Instrument $stationId registered! Saved to Cloud & Queued for Admin Approval.');
-                    widget.onSuccess?.call();
-                  }
-                },
+                          if (mounted) {
+                            _showToast('Instrument $stationId registered! Saved to Cloud & Queued for Admin Approval.');
+                            widget.onSuccess?.call();
+                          }
+                        } finally {
+                          if (mounted) setState(() => _isSubmitting = false);
+                        }
+                      },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF16A34A),
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                 ),
-                child: const Text('Submit & Send for Admin Approval', style: TextStyle(fontWeight: FontWeight.bold)),
+                child: _isSubmitting
+                    ? const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                          SizedBox(width: 10),
+                          Text('Uploading Photo & Submitting...', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ],
+                      )
+                    : const Text('Submit & Send for Admin Approval', style: TextStyle(fontWeight: FontWeight.bold)),
               ),
             ),
           ],

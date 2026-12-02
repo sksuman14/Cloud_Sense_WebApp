@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import '../../utils/api_keys.dart';
@@ -473,6 +474,55 @@ class KsdmaApiService {
       print('Error fetching pending stations via API: $e');
     }
     return [];
+  }
+
+  /// Requests a short-lived S3 presigned PUT URL and uploads image bytes directly to S3.
+  Future<String?> uploadStationPhotoToS3({
+    required Uint8List bytes,
+    required String contentType,
+    String? stationId,
+  }) async {
+    try {
+      final presignResp = await http
+          .post(
+            Uri.parse('$apiBaseUrl/photos/presign'),
+            headers: authHeaders,
+            body: jsonEncode({
+              'station_id': stationId ?? 'station',
+              'content_type': contentType,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (presignResp.statusCode != 200) {
+        print('Presign error ${presignResp.statusCode}: ${presignResp.body}');
+        return null;
+      }
+
+      final presignBody = jsonDecode(presignResp.body) as Map<String, dynamic>;
+      final uploadUrl = presignBody['upload_url']?.toString();
+      final publicUrl = presignBody['public_url']?.toString();
+      if (presignBody['success'] != true || uploadUrl == null || publicUrl == null) {
+        return null;
+      }
+
+      final putResp = await http
+          .put(
+            Uri.parse(uploadUrl),
+            headers: {'Content-Type': contentType},
+            body: bytes,
+          )
+          .timeout(const Duration(seconds: 30));
+
+      if (putResp.statusCode == 200 || putResp.statusCode == 204) {
+        return publicUrl;
+      }
+      print('S3 upload failed ${putResp.statusCode}: ${putResp.body}');
+      return null;
+    } catch (e) {
+      print('Error uploading station photo to S3: $e');
+      return null;
+    }
   }
 
   // 6. POST /api/stations - Register New Instrument
