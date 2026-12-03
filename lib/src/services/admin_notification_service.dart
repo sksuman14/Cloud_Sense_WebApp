@@ -4,6 +4,7 @@ import 'package:amplify_auth_cognito/amplify_auth_cognito.dart';
 import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_sense_webapp/src/utils/prefix_mapping.dart';
 
 class AdminNotificationSummary {
@@ -154,7 +155,55 @@ class AdminNotificationService extends ChangeNotifier {
   int _unreadCount = 0;
   AdminNotificationSummary _summary = const AdminNotificationSummary();
   List<AdminNotificationItem> _notifications = [];
+  Set<String>? _dismissedIds;
+  Set<String> get _safeDismissedIds => _dismissedIds ??= <String>{};
+  String? _loadedDismissedKey;
   Timer? _pollTimer;
+
+  Future<String> _getDismissedStorageKey() async {
+    final prefs = await SharedPreferences.getInstance();
+    final email = (prefs.getString('email') ?? 'default').trim().toLowerCase();
+    return 'dismissed_admin_notifs_$email';
+  }
+
+  Future<void> _loadDismissedIds() async {
+    final key = await _getDismissedStorageKey();
+    if (_loadedDismissedKey == key) return;
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(key) ?? const <String>[];
+    _safeDismissedIds
+      ..clear()
+      ..addAll(saved);
+    _loadedDismissedKey = key;
+  }
+
+  /// Hides a notification from the current user's feed (persisted locally per
+  /// admin email in SharedPreferences) and marks it read on the backend if unread.
+  Future<void> dismissNotification(AdminNotificationItem item) async {
+    await _loadDismissedIds();
+    final id = item.notificationId;
+    if (id.isNotEmpty) {
+      final dismissed = _safeDismissedIds;
+      dismissed.add(id);
+      final prefs = await SharedPreferences.getInstance();
+      final key = _loadedDismissedKey ?? await _getDismissedStorageKey();
+      // Keep the stored list bounded (latest 500 dismissed IDs)
+      final list = dismissed.length > 500
+          ? dismissed.skip(dismissed.length - 500).toList()
+          : dismissed.toList();
+      await prefs.setStringList(key, list);
+    }
+
+    _notifications.removeWhere((n) => n.notificationId == id && n.sortKey == item.sortKey);
+    if (!item.isRead && _unreadCount > 0) {
+      _unreadCount--;
+    }
+    notifyListeners();
+
+    if (!item.isRead && id.isNotEmpty) {
+      await markAsRead([id]);
+    }
+  }
 
   bool get isAdminUser => _isAdminUser;
   bool get isLoading => _isLoading;
@@ -286,11 +335,13 @@ class AdminNotificationService extends ChangeNotifier {
             Map<String, dynamic>.from(data['summary'] as Map),
           );
         }
+        await _loadDismissedIds();
         final rawList = data['notifications'];
         if (rawList is List) {
           _notifications = rawList
               .whereType<Map>()
               .map((e) => AdminNotificationItem.fromJson(Map<String, dynamic>.from(e)))
+              .where((item) => item.notificationId.isEmpty || !_safeDismissedIds.contains(item.notificationId))
               .toList();
         }
         _error = null;

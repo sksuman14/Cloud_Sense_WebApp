@@ -468,6 +468,18 @@ class _AdminNotificationDialogState extends State<_AdminNotificationDialog> {
                                                             shape: BoxShape.circle,
                                                           ),
                                                         ),
+                                                      const SizedBox(width: 4),
+                                                      IconButton(
+                                                        tooltip: 'Remove notification',
+                                                        padding: const EdgeInsets.all(2),
+                                                        constraints: const BoxConstraints(),
+                                                        icon: Icon(
+                                                          Icons.close_rounded,
+                                                          size: 16,
+                                                          color: textSubtle,
+                                                        ),
+                                                        onPressed: () => _service.dismissNotification(n),
+                                                      ),
                                                     ],
                                                   ),
                                                   const SizedBox(height: 3),
