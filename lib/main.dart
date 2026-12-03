@@ -714,7 +714,10 @@ Future<void> _initBackgroundServices() async {
       if (!kIsWeb) {
         showNotification(message);
       }
-      final title = message.notification?.title ?? message.data['title']?.toString() ?? 'Cloud Sense Alert';
+      final deviceId = (message.data['deviceId'] ?? '').toString();
+      final deviceIdTopic = (message.data['deviceIdTopic'] ?? '').toString();
+      final rawTitle = message.notification?.title ?? message.data['title']?.toString() ?? 'Cloud Sense Alert';
+      final title = AdminNotificationService.formatNotificationTitle(rawTitle, deviceId, deviceIdTopic);
       final body = message.notification?.body ?? message.data['body']?.toString() ?? '';
       final severity = (message.data['severity'] ?? '').toString().toUpperCase();
       final navContext = appNavigatorKey.currentContext;
@@ -744,7 +747,19 @@ Future<void> _initBackgroundServices() async {
               label: 'View',
               textColor: Colors.white,
               onPressed: () {
-                appNavigatorKey.currentState?.pushNamed('/admin/health');
+                final target = AdminNotificationService.buildDeviceGraphTarget(deviceId, deviceIdTopic);
+                if (target != null) {
+                  appNavigatorKey.currentState?.pushNamed(
+                    '/admin/devicegraph',
+                    arguments: {
+                      'deviceName': target.deviceName,
+                      'sequentialName': target.sequentialName,
+                      'backgroundImagePath': 'assets/backgroundd.jpg',
+                    },
+                  );
+                } else {
+                  appNavigatorKey.currentState?.pushNamed('/admin/health');
+                }
               },
             ),
           ),
@@ -754,7 +769,21 @@ Future<void> _initBackgroundServices() async {
 
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
       if (message.data.containsKey('alertType')) {
-        appNavigatorKey.currentState?.pushNamed('/admin/health');
+        final deviceId = (message.data['deviceId'] ?? '').toString();
+        final deviceIdTopic = (message.data['deviceIdTopic'] ?? '').toString();
+        final target = AdminNotificationService.buildDeviceGraphTarget(deviceId, deviceIdTopic);
+        if (target != null) {
+          appNavigatorKey.currentState?.pushNamed(
+            '/admin/devicegraph',
+            arguments: {
+              'deviceName': target.deviceName,
+              'sequentialName': target.sequentialName,
+              'backgroundImagePath': 'assets/backgroundd.jpg',
+            },
+          );
+        } else {
+          appNavigatorKey.currentState?.pushNamed('/admin/health');
+        }
       }
     });
   } catch (e) {

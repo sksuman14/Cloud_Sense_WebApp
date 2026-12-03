@@ -4,6 +4,7 @@ import 'package:amplify_auth_cognito/amplify_auth_cognito.dart';
 import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:cloud_sense_webapp/src/utils/prefix_mapping.dart';
 
 class AdminNotificationSummary {
   final int offline;
@@ -93,6 +94,59 @@ class AdminNotificationService extends ChangeNotifier {
   AdminNotificationService._internal();
 
   static const String baseUrl = 'https://o24r1vgega.execute-api.us-east-1.amazonaws.com';
+
+  /// Resolves the canonical internal sensor name (e.g. `WJ023`, `NA013`) from
+  /// `deviceId` and `deviceIdTopic`.
+  static String resolveSensorName(String deviceId, String deviceIdTopic) {
+    final topic = deviceIdTopic.trim();
+    String? sensorName = DevicePrefixUtils.getSensorNameFromTopic(topic);
+    if ((sensorName == null || sensorName.isEmpty) && topic.contains('#')) {
+      final topicPath = topic.split('#').sublist(1).join('#');
+      if (topicPath.isNotEmpty) {
+        final resolved = DevicePrefixUtils.resolveSensorName(deviceId, topicPath);
+        if (resolved.isNotEmpty) sensorName = resolved;
+      }
+    }
+    if ((sensorName == null || sensorName.isEmpty) &&
+        topic.contains('WS/SSMet_0126') &&
+        deviceId.isNotEmpty) {
+      sensorName = 'WJ${deviceId.padLeft(3, '0')}';
+    }
+    return (sensorName != null && sensorName.isNotEmpty) ? sensorName : deviceId;
+  }
+
+  /// Replaces a raw numeric `deviceId` in a notification title with its full
+  /// user-facing display name (e.g. `NA-013`, `ANNAM-05`).
+  static String formatNotificationTitle(
+    String title,
+    String deviceId,
+    String deviceIdTopic,
+  ) {
+    final sensorName = resolveSensorName(deviceId, deviceIdTopic);
+    final displayName = DevicePrefixUtils.toAnnamDisplayName(sensorName);
+    if (displayName.isEmpty || deviceId.isEmpty || displayName == deviceId) {
+      return title;
+    }
+    final pattern = RegExp(': ${RegExp.escape(deviceId)}(?=\\s|\$|\\()');
+    if (pattern.hasMatch(title)) {
+      return title.replaceFirst(pattern, ': $displayName');
+    }
+    return '$title ($displayName)';
+  }
+
+  /// Builds route arguments for `/admin/devicegraph`, or `null` if no device ID.
+  static ({String deviceName, String sequentialName})? buildDeviceGraphTarget(
+    String deviceId,
+    String deviceIdTopic,
+  ) {
+    final targetDeviceName = resolveSensorName(deviceId, deviceIdTopic);
+    if (targetDeviceName.isEmpty) return null;
+    final topic = deviceIdTopic.trim();
+    final mapping = DevicePrefixUtils.mapCategoryAndPrefix(
+      topic.contains('WS/SSMet_0126') ? topic : '0#$topic',
+    );
+    return (deviceName: targetDeviceName, sequentialName: mapping.category);
+  }
 
   bool _isAdminUser = false;
   bool _isLoading = false;

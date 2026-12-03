@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:cloud_sense_webapp/src/services/admin_notification_service.dart';
 import 'package:cloud_sense_webapp/src/utils/navigation_utils.dart';
-import 'package:cloud_sense_webapp/src/utils/prefix_mapping.dart';
 
 /// Topbar Notification Bell Icon + Badge for Cognito `Admin` group users.
 /// Automatically hides itself for non-admin users.
@@ -102,35 +101,12 @@ class _AdminNotificationDialogState extends State<_AdminNotificationDialog> {
     super.dispose();
   }
 
-  String _resolveSensorName(AdminNotificationItem n) {
-    final topic = n.deviceIdTopic;
-    String? sensorName = DevicePrefixUtils.getSensorNameFromTopic(topic);
-    if ((sensorName == null || sensorName.isEmpty) && topic.contains('#')) {
-      final topicPath = topic.split('#').sublist(1).join('#');
-      if (topicPath.isNotEmpty) {
-        final resolved = DevicePrefixUtils.resolveSensorName(n.deviceId, topicPath);
-        if (resolved.isNotEmpty) sensorName = resolved;
-      }
-    }
-    if ((sensorName == null || sensorName.isEmpty) &&
-        topic.contains('WS/SSMet_0126') &&
-        n.deviceId.isNotEmpty) {
-      sensorName = 'WJ${n.deviceId.padLeft(3, '0')}';
-    }
-    return (sensorName != null && sensorName.isNotEmpty) ? sensorName : n.deviceId;
-  }
-
   String _formatNotificationTitle(AdminNotificationItem n) {
-    final sensorName = _resolveSensorName(n);
-    final displayName = DevicePrefixUtils.toAnnamDisplayName(sensorName);
-    if (displayName.isEmpty || n.deviceId.isEmpty || displayName == n.deviceId) {
-      return n.title;
-    }
-    final pattern = RegExp(': ${RegExp.escape(n.deviceId)}(?=\\s|\$|\\()');
-    if (pattern.hasMatch(n.title)) {
-      return n.title.replaceFirst(pattern, ': $displayName');
-    }
-    return '${n.title} ($displayName)';
+    return AdminNotificationService.formatNotificationTitle(
+      n.title,
+      n.deviceId,
+      n.deviceIdTopic,
+    );
   }
 
   void _navigateToDeviceGraph(AdminNotificationItem n) {
@@ -139,24 +115,21 @@ class _AdminNotificationDialogState extends State<_AdminNotificationDialog> {
     }
     Navigator.pop(context);
 
-    final topic = n.deviceIdTopic;
-    final targetDeviceName = _resolveSensorName(n);
-
-    if (targetDeviceName.isEmpty) {
+    final target = AdminNotificationService.buildDeviceGraphTarget(
+      n.deviceId,
+      n.deviceIdTopic,
+    );
+    if (target == null) {
       NavigationUtils.navigateTo(context, '/admin/health');
       return;
     }
-
-    final mapping = DevicePrefixUtils.mapCategoryAndPrefix(
-      topic.contains('WS/SSMet_0126') ? topic : '0#$topic',
-    );
 
     NavigationUtils.navigateTo(
       context,
       '/admin/devicegraph',
       arguments: {
-        'deviceName': targetDeviceName,
-        'sequentialName': mapping.category,
+        'deviceName': target.deviceName,
+        'sequentialName': target.sequentialName,
         'backgroundImagePath': 'assets/backgroundd.jpg',
       },
     );
