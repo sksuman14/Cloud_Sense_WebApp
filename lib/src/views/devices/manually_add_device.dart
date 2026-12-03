@@ -347,6 +347,8 @@ class _ManualEntryPopupState extends State<ManualEntryPopup> {
                     if (AppTourGuide.isTourActive && AppTourGuide.currentStep == 5 && val.trim().isNotEmpty) {
                       _tourDebounceTimer?.cancel();
                       AppTourGuide.nextStep(context);
+                    } else if (val.trim().isNotEmpty) {
+                      _handleConfirmAdd();
                     }
                   },
                   decoration: InputDecoration(

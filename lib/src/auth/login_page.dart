@@ -3,6 +3,7 @@ import 'package:cloud_sense_webapp/main.dart';
 import 'package:cloud_sense_webapp/src/utils/auth_guard.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:email_validator/email_validator.dart';
 import 'package:amplify_auth_cognito/amplify_auth_cognito.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -134,6 +135,7 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
       );
 
       if (res.isSignedIn) {
+        TextInput.finishAutofillContext(shouldSave: true);
         // Fetch actual email attribute from Cognito
         var userAttributes = await Amplify.Auth.fetchUserAttributes();
         String? fetchedEmail;
@@ -315,6 +317,17 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
           title: Text('Enter Reset Code'),
           content: TextField(
             controller: resetCodeController,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            onSubmitted: (_) {
+              resetCode = resetCodeController.text;
+              Navigator.of(context).pop();
+              if (resetCode != null && resetCode!.isNotEmpty) {
+                _showNewPasswordDialog(email, resetCode!);
+              }
+            },
             decoration: InputDecoration(labelText: 'Reset Code'),
           ),
           actions: <Widget>[
@@ -362,6 +375,8 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
                   TextField(
                     controller: newPasswordController,
                     obscureText: !_isPasswordVisible,
+                    autofillHints: const [AutofillHints.newPassword],
+                    textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
                       labelText: 'New Password',
                       suffixIcon: IconButton(
@@ -381,6 +396,21 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
                   TextField(
                     controller: confirmPasswordController,
                     obscureText: !_isConfirmPasswordVisible,
+                    autofillHints: const [AutofillHints.newPassword],
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) async {
+                      newPassword = newPasswordController.text;
+                      confirmPassword = confirmPasswordController.text;
+                      if (newPassword == confirmPassword) {
+                        Navigator.of(context).pop();
+                        await _confirmResetPassword(
+                            email, resetCode, newPassword!);
+                      } else {
+                        setState(() {
+                          passwordsMatch = false;
+                        });
+                      }
+                    },
                     decoration: InputDecoration(
                       labelText: 'Confirm Password',
                       suffixIcon: IconButton(
@@ -471,6 +501,16 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
           title: Text('Reset Password'),
           content: TextField(
             controller: emailController,
+            autofocus: true,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            enableSuggestions: true,
+            autofillHints: const [AutofillHints.email],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) {
+              email = emailController.text;
+              Navigator.of(context).pop(email);
+            },
             decoration: InputDecoration(labelText: 'Email'),
           ),
           actions: <Widget>[
@@ -536,12 +576,14 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
 
       // ✅ Here we check if sign-up is complete
       if (res.isSignUpComplete) {
+        TextInput.finishAutofillContext(shouldSave: true);
         _showSnackbar('Sign-up successful! Please sign in.',
             isError: false, title: 'Success');
         setState(() {
           _isSignIn = true; // Switch to sign-in mode
         });
       } else {
+        TextInput.finishAutofillContext(shouldSave: true);
         // ⚠ Verification required
         _emailToVerify = _emailController.text.trim();
         _usernameToVerify = username;
@@ -803,22 +845,41 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
                         style: TextStyle(color: subtle, fontSize: 14),
                       ),
                       const SizedBox(height: 32),
-                      _buildTextField(
-                        controller: _loginController,
-                        label: 'Username or Email',
-                        icon: Icons.person_outline,
-                        isDark: isDark,
-                      ),
-                      const SizedBox(height: 20),
-                      _buildTextField(
-                        controller: _passwordController,
-                        label: 'Password',
-                        icon: Icons.lock_outline,
-                        isDark: isDark,
-                        isPassword: true,
-                        obscure: !_isPasswordVisible,
-                        onToggle: () => setState(
-                            () => _isPasswordVisible = !_isPasswordVisible),
+                      AutofillGroup(
+                        child: Column(
+                          children: [
+                            _buildTextField(
+                              controller: _loginController,
+                              label: 'Username or Email',
+                              icon: Icons.person_outline,
+                              isDark: isDark,
+                              keyboardType: TextInputType.emailAddress,
+                              autocorrect: false,
+                              enableSuggestions: true,
+                              autofillHints: const [
+                                AutofillHints.username,
+                                AutofillHints.email,
+                              ],
+                              textInputAction: TextInputAction.next,
+                            ),
+                            const SizedBox(height: 20),
+                            _buildTextField(
+                              controller: _passwordController,
+                              label: 'Password',
+                              icon: Icons.lock_outline,
+                              isDark: isDark,
+                              isPassword: true,
+                              obscure: !_isPasswordVisible,
+                              autofillHints: const [AutofillHints.password],
+                              textInputAction: TextInputAction.done,
+                              onSubmitted: (_) {
+                                if (!_isLoading) _signIn();
+                              },
+                              onToggle: () => setState(
+                                  () => _isPasswordVisible = !_isPasswordVisible),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Align(
@@ -1023,37 +1084,58 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
                         ],
                       ),
                       const SizedBox(height: 32),
-                      _buildTextField(
-                        controller: _usernameController,
-                        label: 'Username',
-                        icon: Icons.badge_outlined,
-                        isDark: isDark,
-                      ),
-                      const SizedBox(height: 20),
-                      _buildTextField(
-                        controller: _nameController,
-                        label: 'Name',
-                        icon: Icons.person_outline,
-                        isDark: isDark,
-                      ),
-                      const SizedBox(height: 20),
-                      _buildTextField(
-                        controller: _emailController,
-                        label: 'Email',
-                        icon: Icons.email_outlined,
-                        isDark: isDark,
-                        error: _emailValid ? null : 'Invalid email format',
-                      ),
-                      const SizedBox(height: 20),
-                      _buildTextField(
-                        controller: _passwordController,
-                        label: 'Password',
-                        icon: Icons.lock_outline,
-                        isDark: isDark,
-                        isPassword: true,
-                        obscure: !_isPasswordVisible,
-                        onToggle: () => setState(
-                            () => _isPasswordVisible = !_isPasswordVisible),
+                      AutofillGroup(
+                        child: Column(
+                          children: [
+                            _buildTextField(
+                              controller: _usernameController,
+                              label: 'Username',
+                              icon: Icons.badge_outlined,
+                              isDark: isDark,
+                              autocorrect: false,
+                              autofillHints: const [AutofillHints.newUsername],
+                              textInputAction: TextInputAction.next,
+                            ),
+                            const SizedBox(height: 20),
+                            _buildTextField(
+                              controller: _nameController,
+                              label: 'Name',
+                              icon: Icons.person_outline,
+                              isDark: isDark,
+                              autofillHints: const [AutofillHints.name],
+                              textInputAction: TextInputAction.next,
+                            ),
+                            const SizedBox(height: 20),
+                            _buildTextField(
+                              controller: _emailController,
+                              label: 'Email',
+                              icon: Icons.email_outlined,
+                              isDark: isDark,
+                              keyboardType: TextInputType.emailAddress,
+                              autocorrect: false,
+                              enableSuggestions: true,
+                              autofillHints: const [AutofillHints.email],
+                              textInputAction: TextInputAction.next,
+                              error: _emailValid ? null : 'Invalid email format',
+                            ),
+                            const SizedBox(height: 20),
+                            _buildTextField(
+                              controller: _passwordController,
+                              label: 'Password',
+                              icon: Icons.lock_outline,
+                              isDark: isDark,
+                              isPassword: true,
+                              obscure: !_isPasswordVisible,
+                              autofillHints: const [AutofillHints.newPassword],
+                              textInputAction: TextInputAction.done,
+                              onSubmitted: (_) {
+                                if (!_isLoading) _signUp();
+                              },
+                              onToggle: () => setState(
+                                  () => _isPasswordVisible = !_isPasswordVisible),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 32),
                       SizedBox(
@@ -1112,6 +1194,12 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
     bool obscure = false,
     VoidCallback? onToggle,
     String? error,
+    TextInputType? keyboardType,
+    Iterable<String>? autofillHints,
+    TextInputAction? textInputAction,
+    ValueChanged<String>? onSubmitted,
+    bool autocorrect = true,
+    bool enableSuggestions = true,
   }) {
     final strong = isDark ? const Color(0xFFE8F4F0) : const Color(0xFF1A1A1A);
     final subtle = isDark ? const Color(0x73E8F4F0) : const Color(0x991A1A1A);
@@ -1123,6 +1211,12 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
         TextField(
           controller: controller,
           obscureText: obscure,
+          keyboardType: keyboardType,
+          autofillHints: autofillHints,
+          textInputAction: textInputAction,
+          onSubmitted: onSubmitted,
+          autocorrect: autocorrect,
+          enableSuggestions: enableSuggestions,
           style: TextStyle(color: strong),
           decoration: InputDecoration(
             labelText: label,
@@ -1186,7 +1280,15 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
                   'A verification code has been sent to your email. Please enter the code below:'),
               const SizedBox(height: 20),
               TextField(
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.oneTimeCode],
                 onChanged: (value) => _verificationCode = value,
+                onSubmitted: (_) {
+                  Navigator.of(context).pop();
+                  _confirmSignUp();
+                },
                 decoration: InputDecoration(
                   labelText: 'Verification Code',
                   border: OutlineInputBorder(
@@ -1252,62 +1354,73 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
                 ],
               ),
               content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      "We've upgraded our system! Please set a username to continue. Your email and password stay the same.",
-                      style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-                    ),
-                    const SizedBox(height: 20),
-                    if (prefilledEmail == null)
-                      ...([
-                        TextField(
-                          controller: migEmailCtrl,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: InputDecoration(
-                            labelText: 'Email',
-                            prefixIcon: const Icon(Icons.email_outlined),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: accent, width: 1.5),
+                child: AutofillGroup(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        "We've upgraded our system! Please set a username to continue. Your email and password stay the same.",
+                        style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                      ),
+                      const SizedBox(height: 20),
+                      if (prefilledEmail == null)
+                        ...([
+                          TextField(
+                            controller: migEmailCtrl,
+                            keyboardType: TextInputType.emailAddress,
+                            autocorrect: false,
+                            enableSuggestions: true,
+                            autofillHints: const [AutofillHints.email],
+                            textInputAction: TextInputAction.next,
+                            decoration: InputDecoration(
+                              labelText: 'Email',
+                              prefixIcon: const Icon(Icons.email_outlined),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(color: accent, width: 1.5),
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                      ]),
-                    TextField(
-                      controller: migUsernameCtrl,
-                      decoration: InputDecoration(
-                        labelText: 'Choose a Username',
-                        prefixIcon: const Icon(Icons.badge_outlined),
-                        hintText: 'e.g. john_doe',
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: accent, width: 1.5),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: migPasswordCtrl,
-                      obscureText: true,
-                      decoration: InputDecoration(
-                        labelText: 'Password (confirm)',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: accent, width: 1.5),
+                          const SizedBox(height: 16),
+                        ]),
+                      TextField(
+                        controller: migUsernameCtrl,
+                        autocorrect: false,
+                        autofillHints: const [AutofillHints.newUsername],
+                        textInputAction: TextInputAction.next,
+                        decoration: InputDecoration(
+                          labelText: 'Choose a Username',
+                          prefixIcon: const Icon(Icons.badge_outlined),
+                          hintText: 'e.g. john_doe',
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: accent, width: 1.5),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: migPasswordCtrl,
+                        obscureText: true,
+                        autofillHints: const [AutofillHints.password],
+                        textInputAction: TextInputAction.done,
+                        decoration: InputDecoration(
+                          labelText: 'Password (confirm)',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: accent, width: 1.5),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               actions: [
