@@ -729,6 +729,8 @@ Future<void> _initBackgroundServices() async {
             margin: const EdgeInsets.all(16),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             duration: const Duration(seconds: 6),
+            showCloseIcon: true,
+            closeIconColor: Colors.white,
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,

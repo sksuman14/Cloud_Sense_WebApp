@@ -1,7 +1,9 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:cloud_sense_webapp/src/services/admin_notification_service.dart';
 import 'package:cloud_sense_webapp/src/utils/navigation_utils.dart';
+import 'package:cloud_sense_webapp/src/utils/prefix_mapping.dart';
 
 /// Topbar Notification Bell Icon + Badge for Cognito `Admin` group users.
 /// Automatically hides itself for non-admin users.
@@ -89,7 +91,76 @@ class _AdminNotificationDialog extends StatefulWidget {
 
 class _AdminNotificationDialogState extends State<_AdminNotificationDialog> {
   final AdminNotificationService _service = AdminNotificationService();
+  ScrollController? _filterScrollController;
+  ScrollController get _safeFilterScrollController =>
+      _filterScrollController ??= ScrollController();
   String _selectedFilter = 'ALL'; // ALL, UNREAD, DEVICE_OFFLINE, BACK_ONLINE, WEAK_SIGNAL, BATTERY_DEGRADATION
+
+  @override
+  void dispose() {
+    _filterScrollController?.dispose();
+    super.dispose();
+  }
+
+  String _resolveSensorName(AdminNotificationItem n) {
+    final topic = n.deviceIdTopic;
+    String? sensorName = DevicePrefixUtils.getSensorNameFromTopic(topic);
+    if ((sensorName == null || sensorName.isEmpty) && topic.contains('#')) {
+      final topicPath = topic.split('#').sublist(1).join('#');
+      if (topicPath.isNotEmpty) {
+        final resolved = DevicePrefixUtils.resolveSensorName(n.deviceId, topicPath);
+        if (resolved.isNotEmpty) sensorName = resolved;
+      }
+    }
+    if ((sensorName == null || sensorName.isEmpty) &&
+        topic.contains('WS/SSMet_0126') &&
+        n.deviceId.isNotEmpty) {
+      sensorName = 'WJ${n.deviceId.padLeft(3, '0')}';
+    }
+    return (sensorName != null && sensorName.isNotEmpty) ? sensorName : n.deviceId;
+  }
+
+  String _formatNotificationTitle(AdminNotificationItem n) {
+    final sensorName = _resolveSensorName(n);
+    final displayName = DevicePrefixUtils.toAnnamDisplayName(sensorName);
+    if (displayName.isEmpty || n.deviceId.isEmpty || displayName == n.deviceId) {
+      return n.title;
+    }
+    final pattern = RegExp(': ${RegExp.escape(n.deviceId)}(?=\\s|\$|\\()');
+    if (pattern.hasMatch(n.title)) {
+      return n.title.replaceFirst(pattern, ': $displayName');
+    }
+    return '${n.title} ($displayName)';
+  }
+
+  void _navigateToDeviceGraph(AdminNotificationItem n) {
+    if (!n.isRead && n.notificationId.isNotEmpty) {
+      _service.markAsRead([n.notificationId]);
+    }
+    Navigator.pop(context);
+
+    final topic = n.deviceIdTopic;
+    final targetDeviceName = _resolveSensorName(n);
+
+    if (targetDeviceName.isEmpty) {
+      NavigationUtils.navigateTo(context, '/admin/health');
+      return;
+    }
+
+    final mapping = DevicePrefixUtils.mapCategoryAndPrefix(
+      topic.contains('WS/SSMet_0126') ? topic : '0#$topic',
+    );
+
+    NavigationUtils.navigateTo(
+      context,
+      '/admin/devicegraph',
+      arguments: {
+        'deviceName': targetDeviceName,
+        'sequentialName': mapping.category,
+        'backgroundImagePath': 'assets/backgroundd.jpg',
+      },
+    );
+  }
 
   Color _severityColor(String severity) {
     switch (severity.toUpperCase()) {
@@ -266,29 +337,63 @@ class _AdminNotificationDialogState extends State<_AdminNotificationDialog> {
                   ),
                 ),
 
-                // Summary Strip & Filters
+                // Summary Strip & Filters (touch, mouse-drag, mouse-wheel, and scrollbar)
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
                   decoration: BoxDecoration(
                     border: Border(bottom: BorderSide(color: borderColor)),
                   ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _filterChip('ALL', 'All (${_service.notifications.length})'),
-                        const SizedBox(width: 6),
-                        _filterChip('UNREAD', 'Unread (${_service.unreadCount})'),
-                        const SizedBox(width: 6),
-                        _filterChip('DEVICE_OFFLINE', 'Offline (${summary.offline})'),
-                        const SizedBox(width: 6),
-                        _filterChip('WEAK_SIGNAL', 'Weak Signal (${summary.weakSignal})'),
-                        const SizedBox(width: 6),
-                        _filterChip('BATTERY_DEGRADATION', 'Battery (${summary.battery})'),
-                        const SizedBox(width: 6),
-                        _filterChip('BACK_ONLINE', 'Recovered (${summary.recovered})'),
-                      ],
+                  child: Listener(
+                    onPointerSignal: (event) {
+                      final controller = _safeFilterScrollController;
+                      if (event is PointerScrollEvent && controller.hasClients) {
+                        final delta = event.scrollDelta.dy != 0
+                            ? event.scrollDelta.dy
+                            : event.scrollDelta.dx;
+                        final target = (controller.offset + delta)
+                            .clamp(
+                              0.0,
+                              controller.position.maxScrollExtent,
+                            );
+                        controller.jumpTo(target);
+                      }
+                    },
+                    child: ScrollConfiguration(
+                      behavior: const MaterialScrollBehavior().copyWith(
+                        dragDevices: {
+                          PointerDeviceKind.touch,
+                          PointerDeviceKind.mouse,
+                          PointerDeviceKind.trackpad,
+                          PointerDeviceKind.stylus,
+                        },
+                      ),
+                      child: Scrollbar(
+                        controller: _safeFilterScrollController,
+                        thumbVisibility: true,
+                        thickness: 3,
+                        radius: const Radius.circular(4),
+                        child: SingleChildScrollView(
+                          controller: _safeFilterScrollController,
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            children: [
+                              _filterChip('ALL', 'All (${_service.notifications.length})'),
+                              const SizedBox(width: 6),
+                              _filterChip('UNREAD', 'Unread (${_service.unreadCount})'),
+                              const SizedBox(width: 6),
+                              _filterChip('DEVICE_OFFLINE', 'Offline (${summary.offline})'),
+                              const SizedBox(width: 6),
+                              _filterChip('WEAK_SIGNAL', 'Weak Signal (${summary.weakSignal})'),
+                              const SizedBox(width: 6),
+                              _filterChip('BATTERY_DEGRADATION', 'Battery (${summary.battery})'),
+                              const SizedBox(width: 6),
+                              _filterChip('BACK_ONLINE', 'Recovered (${summary.recovered})'),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -335,13 +440,7 @@ class _AdminNotificationDialogState extends State<_AdminNotificationDialog> {
 
                                     return InkWell(
                                       borderRadius: BorderRadius.circular(10),
-                                      onTap: () {
-                                        if (!n.isRead && n.notificationId.isNotEmpty) {
-                                          _service.markAsRead([n.notificationId]);
-                                        }
-                                        Navigator.pop(context);
-                                        NavigationUtils.navigateTo(context, '/admin/health');
-                                      },
+                                      onTap: () => _navigateToDeviceGraph(n),
                                       child: Container(
                                         padding: const EdgeInsets.all(12),
                                         decoration: BoxDecoration(
@@ -376,7 +475,7 @@ class _AdminNotificationDialogState extends State<_AdminNotificationDialog> {
                                                     children: [
                                                       Expanded(
                                                         child: Text(
-                                                          n.title,
+                                                          _formatNotificationTitle(n),
                                                           style: TextStyle(
                                                             color: textStrong,
                                                             fontWeight: n.isRead
