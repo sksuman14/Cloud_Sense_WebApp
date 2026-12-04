@@ -189,6 +189,9 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
       final deploymentDate = (s['Deployment Date'] ?? '').toString().toLowerCase();
       final qualityStatus = (s['Data Quality Status'] ?? '').toString().toLowerCase();
       final remarks = (s['Remarks'] ?? '').toString().toLowerCase();
+      final hardwareChange = (s['Hardware Change'] ?? '').toString().toLowerCase();
+      final pastDeviceId = (s['Past DeviceId'] ?? '').toString().toLowerCase();
+      final currentDeviceId = (s['Current DeviceId'] ?? '').toString().toLowerCase();
 
       if (_searchQuery.isNotEmpty) {
         final q = _searchQuery.toLowerCase();
@@ -203,7 +206,10 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
             connectivity.contains(q) ||
             deploymentDate.contains(q) ||
             qualityStatus.contains(q) ||
-            remarks.contains(q);
+            remarks.contains(q) ||
+            hardwareChange.contains(q) ||
+            pastDeviceId.contains(q) ||
+            currentDeviceId.contains(q);
         if (!matches) return false;
       }
 
@@ -256,11 +262,13 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
 
     final buffer = StringBuffer();
     buffer.writeln(
-      'Sensor ID,City,District,State,Connectivity Status,Deployment Date,Data Quality Status,Detected Issues,Resolved Parameters,Verification Status,Last Resolved Time,Resolved By,Remarks',
+      'Sensor ID,Past DeviceId,Current DeviceId,City,District,State,Connectivity Status,Deployment Date,Data Quality Status,Detected Issues,Resolved Parameters,Verification Status,Last Resolved Time,Resolved By,Hardware Change,Remarks',
     );
 
     for (final s in list) {
       final sensorId = _escapeCsv(s['Sensor ID']);
+      final pastDeviceId = _escapeCsv(s['Past DeviceId']);
+      final currentDeviceId = _escapeCsv(s['Current DeviceId']);
       final city = _escapeCsv(s['City']);
       final district = _escapeCsv(s['District']);
       final state = _escapeCsv(s['State']);
@@ -272,10 +280,11 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
       final status = _escapeCsv(s['Verification Status']);
       final lastDate = _escapeCsv(s['Last Resolved Time'] ?? s['Last Resolution Date']);
       final resolvedBy = _escapeCsv(s['Resolved By']);
+      final hardwareChange = _escapeCsv(s['Hardware Change']);
       final remarks = _escapeCsv(s['Remarks']);
 
       buffer.writeln(
-        '$sensorId,$city,$district,$state,$connectivity,$deploymentDate,$qualityStatus,$issues,$resolved,$status,$lastDate,$resolvedBy,$remarks',
+        '$sensorId,$pastDeviceId,$currentDeviceId,$city,$district,$state,$connectivity,$deploymentDate,$qualityStatus,$issues,$resolved,$status,$lastDate,$resolvedBy,$hardwareChange,$remarks',
       );
     }
 
@@ -312,11 +321,21 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
   }
 
   void _openHistoryDialog({String? sensorId}) {
+    final Map<String, String> hardwareChangeBySensor = {};
+    for (final s in _allSensors) {
+      final sid = (s['Sensor ID'] ?? '').toString().trim();
+      final hw = (s['Hardware Change'] ?? '').toString().trim();
+      if (sid.isNotEmpty && hw.isNotEmpty) {
+        hardwareChangeBySensor[sid] = hw;
+      }
+    }
+
     showDialog(
       context: context,
       builder: (ctx) => _MaintenanceHistoryDialog(
         state: _selectedState ?? 'Punjab',
         sensorId: sensorId,
+        hardwareChangeBySensor: hardwareChangeBySensor,
         isDarkMode: widget.isDarkMode,
       ),
     );
@@ -1885,6 +1904,8 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
         final lastDate = (s['Last Resolved Time'] ?? s['Last Resolution Date'] ?? '').toString();
         final resolvedBy = (s['Resolved By'] ?? '').toString();
         final remarks = (s['Remarks'] ?? '').toString().trim();
+        final pastDeviceId = (s['Past DeviceId'] ?? '').toString().trim();
+        final currentDeviceId = (s['Current DeviceId'] ?? '').toString().trim();
         final connectivity = (s['Connectivity Status'] ?? '').toString();
         final deploymentDate = (s['Deployment Date'] ?? '').toString().trim();
         final qualityStatus = (s['Data Quality Status'] ?? '').toString();
@@ -2070,6 +2091,13 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                     ],
 
                     // Resolution Meta (Date & By)
+                    if (pastDeviceId.isNotEmpty || currentDeviceId.isNotEmpty) ...[
+                      Text(
+                        'Current ID: ${currentDeviceId.isNotEmpty ? currentDeviceId : '-'}  •  Past ID: ${pastDeviceId.isNotEmpty ? pastDeviceId : '-'}',
+                        style: TextStyle(color: textSubtle, fontSize: 11, fontFamily: 'monospace'),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
                     if (lastDate.isNotEmpty || resolvedBy.isNotEmpty) ...[
                       Text(
                         'Last Action: ${lastDate.isNotEmpty ? _formatDateTime(lastDate) : '-'} ${resolvedBy.isNotEmpty ? "by $resolvedBy" : ""}',
@@ -2258,6 +2286,22 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                     ),
                     DataColumn(
                       label: _buildColumnHeader(
+                        'Past DeviceId',
+                        'Previous device ID before hardware replacement.',
+                        textSubtle,
+                      ),
+                      onSort: (_, __) => _onSort('Past DeviceId'),
+                    ),
+                    DataColumn(
+                      label: _buildColumnHeader(
+                        'Current DeviceId',
+                        'Active device ID currently assigned to this station.',
+                        textSubtle,
+                      ),
+                      onSort: (_, __) => _onSort('Current DeviceId'),
+                    ),
+                    DataColumn(
+                      label: _buildColumnHeader(
                         'Connectivity',
                         'Shows whether the station is currently Online (sending recent data), Offline, or Unknown.',
                         textSubtle,
@@ -2364,6 +2408,8 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                     final lastDate = (s['Last Resolved Time'] ?? s['Last Resolution Date'] ?? '').toString();
                     final resolvedBy = (s['Resolved By'] ?? '').toString();
                     final remarks = (s['Remarks'] ?? '').toString().trim();
+                    final pastDeviceId = (s['Past DeviceId'] ?? '').toString().trim();
+                    final currentDeviceId = (s['Current DeviceId'] ?? '').toString().trim();
 
                     final issuesList = issuesStr.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
                     final resolvedList = resolvedStr.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
@@ -2414,6 +2460,27 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                         ),
 
                         // Connectivity Status Badge
+                        DataCell(
+                          Text(
+                            pastDeviceId.isEmpty ? '-' : pastDeviceId,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 11.5,
+                              color: pastDeviceId.isEmpty ? textSubtle : textStrong,
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            currentDeviceId.isEmpty ? '-' : currentDeviceId,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: currentDeviceId.isEmpty ? textSubtle : textStrong,
+                            ),
+                          ),
+                        ),
                         DataCell(_buildConnectivityBadge(connectivity, isDark)),
 
                         // Deployment Date (with interactive 1-click update)
@@ -2659,10 +2726,23 @@ class _UpdateMaintenanceDialog extends StatefulWidget {
 }
 
 class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with SingleTickerProviderStateMixin {
+  static const List<String> _hardwareChangeOptions = [
+    'PCB',
+    'Logger',
+    'Solar Panel',
+    'Rain Guage',
+    'Ultrasonic',
+    'Radiation Shield',
+    'Sim',
+    'SD Card',
+  ];
+
   late final TextEditingController _fixedByController;
   late final TextEditingController _remarksController;
+  late final TextEditingController _newDeviceIdController;
   final Set<String> _selectedFixParams = {};
   final Set<String> _selectedVerifyParams = {};
+  final Set<String> _selectedHardwareChanges = {};
   bool _isSubmitting = false;
   String? _dialogError;
   late TabController _tabController;
@@ -2675,10 +2755,20 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
     super.initState();
     _fixedByController = TextEditingController();
     _remarksController = TextEditingController(text: (widget.sensor['Remarks'] ?? '').toString());
+    _newDeviceIdController = TextEditingController();
     _tabController = TabController(length: 2, vsync: this);
 
     final rawDate = (widget.sensor['Deployment Date'] ?? '').toString().trim();
     _currentDeploymentDate = rawDate.isNotEmpty ? rawDate : null;
+
+    // Pre-select any existing Hardware Change values if they match known options
+    final hwStr = (widget.sensor['Hardware Change'] ?? '').toString();
+    final hwItems = hwStr.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty);
+    for (final item in hwItems) {
+      if (_hardwareChangeOptions.contains(item)) {
+        _selectedHardwareChanges.add(item);
+      }
+    }
 
     // Pre-select all detected issues by default for convenience
     final issuesStr = (widget.sensor['Detected Issues'] ?? '').toString();
@@ -2695,6 +2785,7 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
   void dispose() {
     _fixedByController.dispose();
     _remarksController.dispose();
+    _newDeviceIdController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -2744,6 +2835,89 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
     }
   }
 
+  Future<void> _openHardwareChangeSelector() async {
+    final isDark = widget.isDarkMode;
+    final tempSelected = Set<String>.from(_selectedHardwareChanges);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocalState) => AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF162332) : Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          title: Text(
+            'Select Hardware Change',
+            style: TextStyle(
+              color: isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A),
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: SizedBox(
+            width: 320,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: _hardwareChangeOptions.map((option) {
+                  final checked = tempSelected.contains(option);
+                  return CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: const Color(0xFF0284C7),
+                    title: Text(
+                      option,
+                      style: TextStyle(
+                        color: isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A),
+                        fontSize: 13,
+                      ),
+                    ),
+                    value: checked,
+                    onChanged: (val) {
+                      setLocalState(() {
+                        if (val == true) {
+                          tempSelected.add(option);
+                        } else {
+                          tempSelected.remove(option);
+                        }
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                setLocalState(() => tempSelected.clear());
+              },
+              child: const Text('Clear'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0284C7),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                setState(() {
+                  _selectedHardwareChanges
+                    ..clear()
+                    ..addAll(tempSelected);
+                });
+                Navigator.pop(ctx);
+              },
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _submitAction(String action) async {
     final fixedBy = _fixedByController.text.trim();
     if (fixedBy.isEmpty) {
@@ -2752,6 +2926,7 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
     }
 
     final params = action == 'FIX' ? _selectedFixParams.toList() : _selectedVerifyParams.toList();
+    final newDeviceId = _newDeviceIdController.text.trim();
     if (params.isEmpty) {
       setState(() => _dialogError = 'Please select at least one parameter for $action action.');
       return;
@@ -2774,6 +2949,8 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
         parameters: params,
         action: action,
         fixedBy: fixedBy,
+        hardwareChange: _selectedHardwareChanges.toList(),
+        newDeviceId: newDeviceId,
         remarks: _remarksController.text.trim(),
       );
 
@@ -2825,7 +3002,7 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 600, maxHeight: 720),
+        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 780),
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -3144,6 +3321,66 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
                   fillColor: isDark ? const Color(0xFF0F1722) : const Color(0xFFF8FAFC),
                 ),
               ),
+              const SizedBox(height: 8),
+
+              // Hardware Change Multi-Select Dropdown & New Device ID
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: InkWell(
+                      onTap: _openHardwareChangeSelector,
+                      borderRadius: BorderRadius.circular(8),
+                      child: InputDecorator(
+                        decoration: InputDecoration(
+                          labelText: 'Hardware Change (Optional)',
+                          labelStyle: TextStyle(color: textSubtle, fontSize: 11.5),
+                          prefixIcon: const Icon(Icons.memory_rounded, size: 17),
+                          suffixIcon: const Icon(Icons.arrow_drop_down_rounded),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                          filled: true,
+                          fillColor: isDark ? const Color(0xFF0F1722) : const Color(0xFFF8FAFC),
+                        ),
+                        child: Text(
+                          _selectedHardwareChanges.isEmpty
+                              ? 'Select hardware...'
+                              : _selectedHardwareChanges.join(', '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _selectedHardwareChanges.isEmpty
+                                ? textSubtle.withOpacity(0.7)
+                                : textStrong,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: _newDeviceIdController,
+                      onChanged: (_) => setState(() {}),
+                      style: TextStyle(color: textStrong, fontSize: 12.5),
+                      decoration: InputDecoration(
+                        labelText: 'New Device ID',
+                        hintText: 'e.g. 28',
+                        hintStyle: TextStyle(color: textSubtle.withOpacity(0.7), fontSize: 11.5),
+                        labelStyle: TextStyle(color: textSubtle, fontSize: 11.5),
+                        prefixIcon: const Icon(Icons.swap_horiz_rounded, size: 17),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        filled: true,
+                        fillColor: isDark ? const Color(0xFF0F1722) : const Color(0xFFF8FAFC),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 10),
 
               // Tab Views
@@ -3373,11 +3610,13 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
 class _MaintenanceHistoryDialog extends StatefulWidget {
   final String state;
   final String? sensorId;
+  final Map<String, String> hardwareChangeBySensor;
   final bool isDarkMode;
 
   const _MaintenanceHistoryDialog({
     required this.state,
     this.sensorId,
+    this.hardwareChangeBySensor = const {},
     required this.isDarkMode,
   });
 
@@ -3489,6 +3728,35 @@ class _MaintenanceHistoryDialogState extends State<_MaintenanceHistoryDialog> {
                   _buildTabPill('VERIFY', 'VERIFY Actions', isDark, color: const Color(0xFF10B981)),
                 ],
               ),
+              if (widget.sensorId != null &&
+                  (widget.hardwareChangeBySensor[widget.sensorId!] ?? '').isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0284C7).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFF0284C7).withOpacity(0.35)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.memory_rounded, size: 16, color: Color(0xFF0284C7)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Hardware Change: ${widget.hardwareChangeBySensor[widget.sensorId!]}',
+                          style: TextStyle(
+                            color: textStrong,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const Divider(height: 20),
 
               // List of reports
@@ -3515,7 +3783,14 @@ class _MaintenanceHistoryDialogState extends State<_MaintenanceHistoryDialog> {
                                   final by = (r['Performed By'] ?? '').toString();
                                   final timestamp = (r['Action Timestamp'] ?? '').toString();
                                   final remarks = (r['Remarks'] ?? '').toString().trim();
+                                  final rawHw = r['Hardware Change'] ?? r['hardwareChange'];
+                                  final rowHw = rawHw is List
+                                      ? rawHw.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).join(', ')
+                                      : (rawHw ?? '').toString().trim();
                                   final isFix = action == 'FIX';
+                                  final hardwareChange = rowHw.isNotEmpty
+                                      ? rowHw
+                                      : (isFix ? (widget.hardwareChangeBySensor[sid] ?? '') : '');
 
                                   return ListTile(
                                     dense: true,
@@ -3548,6 +3823,18 @@ class _MaintenanceHistoryDialogState extends State<_MaintenanceHistoryDialog> {
                                           'Sensor: $sid • By: $by',
                                           style: TextStyle(color: textSubtle, fontSize: 11),
                                         ),
+                                        if (hardwareChange.isNotEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.only(top: 2),
+                                            child: Text(
+                                              'Hardware Change: $hardwareChange',
+                                              style: TextStyle(
+                                                color: textStrong,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                          ),
                                         if (remarks.isNotEmpty)
                                           Padding(
                                             padding: const EdgeInsets.only(top: 2),

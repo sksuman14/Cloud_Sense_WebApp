@@ -124,6 +124,8 @@ class WsMaintenanceApiService {
     required List<String> parameters,
     required String action, // "FIX" or "VERIFY"
     required String fixedBy,
+    List<String> hardwareChange = const [],
+    String newDeviceId = '',
     String remarks = '',
   }) async {
     try {
@@ -131,13 +133,18 @@ class WsMaintenanceApiService {
       final encodedDistrict = Uri.encodeComponent(district);
       final url = '$baseUrl/$encodedState/$encodedDistrict/maintenance';
 
-      final body = jsonEncode({
+      final Map<String, dynamic> payload = {
         'sensorId': sensorId,
         'parameters': parameters,
         'action': action,
         'fixedBy': fixedBy,
+        'hardwareChange': hardwareChange,
         'remarks': remarks,
-      });
+      };
+      if (newDeviceId.trim().isNotEmpty) {
+        payload['newDeviceId'] = newDeviceId.trim();
+      }
+      final body = jsonEncode(payload);
 
       final res = await http.patch(
         Uri.parse(url),
