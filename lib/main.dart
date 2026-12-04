@@ -1073,7 +1073,7 @@ class MyApp extends StatelessWidget {
             break;
           case '/admin/email-campaigns':
             pageContent = RouteGuard(
-              requirement: GuardRequirement.superAdmin,
+              requirement: GuardRequirement.emailCampaignAdmin,
               child: Builder(
                 builder: (context) {
                   final userProvider = Provider.of<UserProvider>(context, listen: false);

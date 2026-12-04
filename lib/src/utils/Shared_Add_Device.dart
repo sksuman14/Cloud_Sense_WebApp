@@ -19,9 +19,16 @@ class DeviceUtils {
   static final List<String> adminEmails =
       rawAdminEmails.map((e) => e.trim().toLowerCase()).toList();
 
+  static const String emailCampaignAdminEmail = 'officeharsh25@gmail.com';
+
   static bool isSuperAdmin(String? currentUserEmail) {
     return currentUserEmail != null &&
         adminEmails.contains(currentUserEmail.trim().toLowerCase());
+  }
+
+  static bool isEmailCampaignAdmin(String? currentUserEmail) {
+    return currentUserEmail != null &&
+        currentUserEmail.trim().toLowerCase() == emailCampaignAdminEmail;
   }
 
   // ── Using DevicePrefixUtils for consistent ANNAM/TS prefix mapping ──

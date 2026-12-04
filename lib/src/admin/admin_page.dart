@@ -3235,7 +3235,9 @@ int devicesToShow = 12;
                 ),
                 color: isDark ? const Color(0xFF132230) : Colors.white,
                 onSelected: (val) {
-                  if (val == 'campaigns') {
+                  if (val == 'campaigns' &&
+                      DeviceUtils.isEmailCampaignAdmin(
+                          _currentUserEmail ?? widget.adminEmail)) {
                     NavigationUtils.navigateTo(context, '/admin/email-campaigns');
                   } else if (val == 'master') {
                     NavigationUtils.navigateTo(context, '/admin/master-sheet');
@@ -3306,20 +3308,22 @@ int devicesToShow = 12;
                       ),
                     ),
                   ),
-                  const PopupMenuItem(
-                    value: 'campaigns',
-                    child: WebContextMenuLink(
-                      routePath: '/admin/email-campaigns',
-                      label: 'Email & Campaign Portal',
-                      child: Row(
-                        children: [
-                          Icon(Icons.campaign_rounded, size: 18, color: Color(0xFF0284C7)),
-                          SizedBox(width: 10),
-                          Text('Email & Campaigns'),
-                        ],
+                  if (DeviceUtils.isEmailCampaignAdmin(
+                      _currentUserEmail ?? widget.adminEmail))
+                    const PopupMenuItem(
+                      value: 'campaigns',
+                      child: WebContextMenuLink(
+                        routePath: '/admin/email-campaigns',
+                        label: 'Email & Campaign Portal',
+                        child: Row(
+                          children: [
+                            Icon(Icons.campaign_rounded, size: 18, color: Color(0xFF0284C7)),
+                            SizedBox(width: 10),
+                            Text('Email & Campaigns'),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
                 ],
               );
             },

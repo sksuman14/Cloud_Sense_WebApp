@@ -8,6 +8,7 @@ import 'package:cloud_sense_webapp/src/utils/navigation_utils.dart';
 
 enum GuardRequirement {
   superAdmin,
+  emailCampaignAdmin,
   authenticatedUser,
 }
 
@@ -67,6 +68,16 @@ class _RouteGuardState extends State<RouteGuard> {
             _isChecking = false;
             _isAuthorized = isSuper;
             _denialReason = isSuper ? '' : 'not_admin';
+          });
+        }
+      } else if (widget.requirement == GuardRequirement.emailCampaignAdmin) {
+        final isCampaignAdmin = DeviceUtils.isEmailCampaignAdmin(cachedEmail);
+        if (mounted) {
+          setState(() {
+            _currentUserEmail = cachedEmail;
+            _isChecking = false;
+            _isAuthorized = isCampaignAdmin;
+            _denialReason = isCampaignAdmin ? '' : 'not_admin';
           });
         }
       } else {
@@ -148,6 +159,17 @@ class _RouteGuardState extends State<RouteGuard> {
           _isChecking = false;
           _isAuthorized = isSuper;
           _denialReason = isSuper ? '' : 'not_admin';
+        });
+      }
+    } else if (widget.requirement == GuardRequirement.emailCampaignAdmin) {
+      final isCampaignAdmin = DeviceUtils.isEmailCampaignAdmin(normalizedEmail);
+      debugPrint('[RouteGuard] Email: $normalizedEmail, EmailCampaignAdmin: $isCampaignAdmin');
+      if (mounted) {
+        setState(() {
+          _currentUserEmail = normalizedEmail;
+          _isChecking = false;
+          _isAuthorized = isCampaignAdmin;
+          _denialReason = isCampaignAdmin ? '' : 'not_admin';
         });
       }
     } else {
