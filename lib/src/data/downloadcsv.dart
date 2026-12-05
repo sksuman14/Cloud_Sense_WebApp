@@ -542,48 +542,48 @@ class _CsvDownloadDialogState extends State<_CsvDownloadDialog> {
           'https://n42fiw7l89.execute-api.us-east-1.amazonaws.com/default/SSMet_API_Func?device_id=$deviceId&start_date=$startdate&end_date=$enddate&key=${ApiKeys.annamApiKey}';
     } else if (widget.deviceName.startsWith('SW')) {
       apiUrl =
-          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/ssmet1225data?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/ssmet1225data?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('SS')) {
       apiUrl =
-          'https://yebtmt03od.execute-api.us-east-1.amazonaws.com/default/SSMet_Soil_Api_Func?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&mode=download';
+          'https://yebtmt03od.execute-api.us-east-1.amazonaws.com/default/SSMet_Soil_Api_Func?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&mode=download&response=json';
     } else if (widget.deviceName.startsWith('WJ')) {
       apiUrl =
-          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/ssmet0126data?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/ssmet0126data?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('WA')) {
       apiUrl =
-          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/annam0426data?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/annam0426data?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('PC')) {
       apiUrl =
-          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/polytechnicdata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/polytechnicdata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('GP')) {
       apiUrl =
-          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/gcpdata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/gcpdata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('SI')) {
       apiUrl =
           'https://wr8ort42hi.execute-api.us-east-1.amazonaws.com/default/SSMet_Custom_API_func?deviceid=$deviceId&startdate=$startdate&enddate=$enddate';
     } else if (widget.deviceName.startsWith('CF')) {
       apiUrl =
-          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/colonelfarmdata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/colonelfarmdata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('VD')) {
       apiUrl =
-          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/vanixdata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/vanixdata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('SV')) {
       apiUrl =
-          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/svpudata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/svpudata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('KD')) {
       apiUrl =
-          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/kargildata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&mode=download';
+          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/kargildata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&mode=download&response=json';
     } else if (widget.deviceName.startsWith('NA')) {
       apiUrl =
-          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/ssmetnarldata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/ssmetnarldata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName == 'CP001' || widget.deviceName == 'CP003') {
       String cpDeviceId = widget.deviceName == 'CP001' ? '1' : '3';
       apiUrl =
-          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/campusdata?deviceid=$cpDeviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/campusdata?deviceid=$cpDeviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('CP') &&
         widget.deviceName != 'CP001') {
       apiUrl =
-          'https://i1g1n1ufu0.execute-api.us-east-1.amazonaws.com/campusdata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://i1g1n1ufu0.execute-api.us-east-1.amazonaws.com/campusdata?deviceid=$deviceId&startdate=$startdate&enddate=$enddate&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('WD')) {
       apiUrl =
           'https://62f4ihe2lf.execute-api.us-east-1.amazonaws.com/CloudSense_Weather_data_api_function?DeviceId=$deviceId&startdate=$startdate&enddate=$enddate';
@@ -596,7 +596,7 @@ class _CsvDownloadDialogState extends State<_CsvDownloadDialog> {
           'https://63jeajtwf8.execute-api.us-west-2.amazonaws.com/default/wqm_csv_dwnld_api?deviceId=${widget.deviceName}&startdate=$startdate&enddate=$enddate';
     } else if (widget.deviceName.startsWith('IT')) {
       apiUrl =
-          'https://7a3bcew3y2.execute-api.us-east-1.amazonaws.com/default/IIT_Bombay_API_func?deviceId=$deviceId&startDate=$startdate&endDate=$enddate&mode=download';
+          'https://7a3bcew3y2.execute-api.us-east-1.amazonaws.com/default/IIT_Bombay_API_func?deviceId=$deviceId&startDate=$startdate&endDate=$enddate&mode=download&response=json';
     } else if (widget.deviceName.startsWith('WS')) {
       apiUrl =
           'https://xjbnnqcup4.execute-api.us-east-1.amazonaws.com/default/CloudSense_Water_quality_api_function?deviceid=$deviceId&startdate=$startdate&enddate=$enddate';
@@ -628,44 +628,44 @@ class _CsvDownloadDialogState extends State<_CsvDownloadDialog> {
       final shStartDate = shDateFmt.format(_startDate!);
       final shEndDate = shDateFmt.format(_endDate!);
       apiUrl =
-          'https://bne596pwxi.execute-api.us-east-1.amazonaws.com/default/WS_Shobha_Api?ANNAM_ID=WS_Shobha_$deviceId&startdate=$shStartDate&enddate=$shEndDate&mode=download';
+          'https://bne596pwxi.execute-api.us-east-1.amazonaws.com/default/WS_Shobha_Api?ANNAM_ID=WS_Shobha_$deviceId&startdate=$shStartDate&enddate=$shEndDate&mode=download&response=json';
     } else if (widget.deviceName.startsWith('PJ') || widget.deviceName.contains('Punjab')) {
       final pjDateFmt = DateFormat('dd-MM-yyyy');
       final pjStartDate = pjDateFmt.format(_startDate!);
       final pjEndDate = pjDateFmt.format(_endDate!);
       apiUrl =
-          'https://ae0i1o0fo4.execute-api.us-east-1.amazonaws.com/punjabdata?startdate=$pjStartDate&enddate=$pjEndDate&annam_id=WS_Punjab_$deviceId&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://ae0i1o0fo4.execute-api.us-east-1.amazonaws.com/punjabdata?startdate=$pjStartDate&enddate=$pjEndDate&annam_id=WS_Punjab_$deviceId&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('KR')) {
       final krDateFmt = DateFormat('dd-MM-yyyy');
       final krStartDate = krDateFmt.format(_startDate!);
       final krEndDate = krDateFmt.format(_endDate!);
       apiUrl =
-          'https://ae0i1o0fo4.execute-api.us-east-1.amazonaws.com/keraladata?startdate=$krStartDate&enddate=$krEndDate&annam_id=WS_$deviceId&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://ae0i1o0fo4.execute-api.us-east-1.amazonaws.com/keraladata?startdate=$krStartDate&enddate=$krEndDate&annam_id=WS_$deviceId&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('AW')) {
       final krDateFmt = DateFormat('dd-MM-yyyy');
       final krStartDate = krDateFmt.format(_startDate!);
       final krEndDate = krDateFmt.format(_endDate!);
       apiUrl =
-          'https://ae0i1o0fo4.execute-api.us-east-1.amazonaws.com/awsdata?startdate=$krStartDate&enddate=$krEndDate&annam_id=AWS_$deviceId&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://ae0i1o0fo4.execute-api.us-east-1.amazonaws.com/awsdata?startdate=$krStartDate&enddate=$krEndDate&annam_id=AWS_$deviceId&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('AT')) {
       final atDateFmt = DateFormat('dd-MM-yyyy');
       final atStartDate = atDateFmt.format(_startDate!);
       final atEndDate = atDateFmt.format(_endDate!);
       apiUrl =
-          'https://db0x5drcq7.execute-api.us-east-1.amazonaws.com/default/WS_AWS_API_Function?key=${ApiKeys.annamApiKey}&startdate=$atStartDate&enddate=$atEndDate&annam_id=$deviceId&mode=download';
+          'https://db0x5drcq7.execute-api.us-east-1.amazonaws.com/default/WS_AWS_API_Function?key=${ApiKeys.annamApiKey}&startdate=$atStartDate&enddate=$atEndDate&annam_id=$deviceId&mode=download&response=json';
     } else if (widget.deviceName.startsWith('AM')) {
       final amDateFmt = DateFormat('dd-MM-yyyy');
       final amStartDate = amDateFmt.format(_startDate!);
       final amEndDate = amDateFmt.format(_endDate!);
       final paddedDeviceId = deviceId.padLeft(2, '0');
       apiUrl =
-          'https://ae0i1o0fo4.execute-api.us-east-1.amazonaws.com/annamcpdata?startdate=$amStartDate&enddate=$amEndDate&annam_id=ANNAM_CP$paddedDeviceId&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://ae0i1o0fo4.execute-api.us-east-1.amazonaws.com/annamcpdata?startdate=$amStartDate&enddate=$amEndDate&annam_id=ANNAM_CP$paddedDeviceId&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     } else if (widget.deviceName.startsWith('PS')) {
       final krDateFmt = DateFormat('dd-MM-yyyy');
       final krStartDate = krDateFmt.format(_startDate!);
       final krEndDate = krDateFmt.format(_endDate!);
       apiUrl =
-          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/cpsdata?deviceid=$deviceId&startdate=$krStartDate&enddate=$krEndDate&key=${ApiKeys.annamApiKey}&mode=download';
+          'https://gtk47vexob.execute-api.us-east-1.amazonaws.com/cpsdata?deviceid=$deviceId&startdate=$krStartDate&enddate=$krEndDate&key=${ApiKeys.annamApiKey}&mode=download&response=json';
     }
 
     if (_supportsFieldSelection && _selectedFields.isNotEmpty) {
