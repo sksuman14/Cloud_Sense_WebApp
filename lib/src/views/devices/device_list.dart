@@ -674,6 +674,30 @@ class _DataDisplayPageState extends State<DataDisplayPage> {
     }).where((s) => s.isNotEmpty).toSet().toList();
   }
 
+  /// Maps display name (e.g. ANNAM-616) -> exact `deviceid#topic` (e.g. 616#WS/Annam_0426/616)
+  Map<String, String> _getDeviceTopicMap() {
+    final map = <String, String>{};
+    for (final d in _getAllDevicesList()) {
+      final sensorName = (d['DeviceId'] ?? '').toString();
+      final topic = (d['Topic'] ?? '').toString();
+      final dn = _toAnnamDisplayName(sensorName);
+      final display = dn.isNotEmpty ? dn : sensorName;
+      if (display.isEmpty) continue;
+
+      final fromHealth = _healthTopicLookupMap[display] ??
+          _healthTopicLookupMap[sensorName];
+      if (fromHealth != null && fromHealth.contains('#')) {
+        map[display] = fromHealth;
+      } else if (topic.contains('#')) {
+        map[display] = topic;
+      } else if (topic.isNotEmpty && topic != 'Unknown') {
+        final rawId = sensorName.split('_').last;
+        map[display] = '${rawId.isNotEmpty ? rawId : sensorName}#$topic';
+      }
+    }
+    return map;
+  }
+
 
 
   @override
@@ -835,6 +859,7 @@ class _DataDisplayPageState extends State<DataDisplayPage> {
                                   RaiseComplaintDialog.show(
                                     context,
                                     availableDevices: devNames,
+                                    deviceTopicMap: _getDeviceTopicMap(),
                                   );
                                 },
                                 icon: const Icon(Icons.report_problem_rounded, size: 15),
@@ -860,6 +885,7 @@ class _DataDisplayPageState extends State<DataDisplayPage> {
                                       UserComplaintsSheet.show(
                                         context,
                                         availableDevices: devNames,
+                                        deviceTopicMap: _getDeviceTopicMap(),
                                       );
                                     },
                                     icon: Icon(Icons.receipt_long_rounded, size: 16, color: subtle),

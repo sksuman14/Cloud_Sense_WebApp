@@ -470,7 +470,9 @@ class DeviceActionButton extends StatelessWidget {
             RaiseComplaintDialog.show(
               context,
               initialDeviceId: dn.isNotEmpty ? dn : sn,
-              initialDeviceTopic: topic,
+              initialDeviceTopic: (topic.isNotEmpty && topic != 'Unknown')
+                  ? (topic.contains('#') ? topic : '$deviceId#$topic')
+                  : null,
             );
             break;
 

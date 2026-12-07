@@ -11,18 +11,27 @@ import 'package:cloud_sense_webapp/src/widgets/complaints/complaint_attachments_
 
 class UserComplaintsSheet extends StatefulWidget {
   final List<String> availableDevices;
+  final Map<String, String> deviceTopicMap;
 
   const UserComplaintsSheet({
     super.key,
     this.availableDevices = const [],
+    this.deviceTopicMap = const {},
   });
 
-  static void show(BuildContext context, {List<String> availableDevices = const []}) {
+  static void show(
+    BuildContext context, {
+    List<String> availableDevices = const [],
+    Map<String, String> deviceTopicMap = const {},
+  }) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => UserComplaintsSheet(availableDevices: availableDevices),
+      builder: (ctx) => UserComplaintsSheet(
+        availableDevices: availableDevices,
+        deviceTopicMap: deviceTopicMap,
+      ),
     );
   }
 
@@ -537,6 +546,7 @@ class _UserComplaintsSheetState extends State<UserComplaintsSheet> {
                     final newTicket = await RaiseComplaintDialog.show(
                       context,
                       availableDevices: widget.availableDevices,
+                      deviceTopicMap: widget.deviceTopicMap,
                     );
                     if (newTicket != null) {
                       _loadUserTickets();
@@ -761,6 +771,29 @@ class _UserComplaintsSheetState extends State<UserComplaintsSheet> {
                             ),
                           ),
                         ],
+                      ),
+                    )),
+                // deviceid#topic badge(s)
+                ...ticket.effectiveDeviceIdTopics.map((devTopic) => Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? Colors.white.withOpacity(0.06)
+                            : Colors.black.withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                          color: isDark ? Colors.white12 : Colors.black12,
+                        ),
+                      ),
+                      child: Text(
+                        devTopic,
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? Colors.white70 : Colors.black87,
+                        ),
                       ),
                     )),
                 // Category badge(s)
@@ -1149,6 +1182,7 @@ class _UserComplaintsSheetState extends State<UserComplaintsSheet> {
                           final newTicket = await RaiseComplaintDialog.show(
                             context,
                             availableDevices: widget.availableDevices,
+                            deviceTopicMap: widget.deviceTopicMap,
                           );
                           if (newTicket != null) {
                             _loadUserTickets();

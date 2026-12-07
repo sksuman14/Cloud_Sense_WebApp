@@ -489,6 +489,8 @@ class ComplaintTicket {
   final String userName;
   final String deviceId;
   final List<String> deviceIds;
+  final String? deviceIdTopic;
+  final List<String> deviceIdTopics;
   final String? deviceTopic;
   final String? location;
   final ComplaintCategory category;
@@ -516,6 +518,8 @@ class ComplaintTicket {
     required this.userName,
     required this.deviceId,
     this.deviceIds = const [],
+    this.deviceIdTopic,
+    this.deviceIdTopics = const [],
     this.deviceTopic,
     this.location,
     required this.category,
@@ -562,6 +566,19 @@ class ComplaintTicket {
         .toList();
   }
 
+  /// All deviceid#topic values on this ticket
+  List<String> get effectiveDeviceIdTopics {
+    if (deviceIdTopics.isNotEmpty) return deviceIdTopics;
+    if (deviceIdTopic != null && deviceIdTopic!.trim().isNotEmpty) {
+      return deviceIdTopic!
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+    }
+    return const [];
+  }
+
   /// Human-readable label for a specific category on this ticket
   String labelForCategory(ComplaintCategory c) {
     if (c == ComplaintCategory.other &&
@@ -578,6 +595,8 @@ class ComplaintTicket {
         'userName': userName,
         'deviceId': deviceId,
         'deviceIds': effectiveDeviceIds,
+        if (deviceIdTopic != null) 'deviceid#topic': deviceIdTopic,
+        if (effectiveDeviceIdTopics.isNotEmpty) 'deviceIdTopics': effectiveDeviceIdTopics,
         'deviceTopic': deviceTopic,
         'location': location,
         'category': category.name,
@@ -644,6 +663,30 @@ class ComplaintTicket {
       );
     }
     final String joinedDeviceId = parsedDeviceIds.isNotEmpty ? parsedDeviceIds.join(', ') : rawDeviceId;
+
+    // Parse deviceid#topic / DeviceIdTopics
+    final rawDeviceIdTopic = json['deviceid#topic'] ??
+        json['deviceIdTopic'] ??
+        json['DeviceIdTopic'] ??
+        json['sensorId'];
+    final List<String> parsedDeviceIdTopics = [];
+    final rawDeviceIdTopicsField = json['DeviceIdTopics'] ??
+        json['deviceid#topics'] ??
+        json['deviceIdTopics'];
+    if (rawDeviceIdTopicsField is List) {
+      parsedDeviceIdTopics.addAll(
+        rawDeviceIdTopicsField.map((e) => e.toString().trim()).where((e) => e.isNotEmpty),
+      );
+    } else if (rawDeviceIdTopic != null && rawDeviceIdTopic.toString().trim().isNotEmpty) {
+      parsedDeviceIdTopics.addAll(
+        rawDeviceIdTopic.toString().split(',').map((e) => e.trim()).where((e) => e.isNotEmpty),
+      );
+    }
+    final String? joinedDeviceIdTopic = parsedDeviceIdTopics.isNotEmpty
+        ? parsedDeviceIdTopics.join(', ')
+        : (rawDeviceIdTopic?.toString().trim().isNotEmpty == true
+            ? rawDeviceIdTopic.toString().trim()
+            : null);
 
     final status = ComplaintStatusExtension.fromApi(rawStatus);
     final urgent = rawUrgent is bool ? rawUrgent : (rawUrgent.toString().toLowerCase() == 'true');
@@ -738,6 +781,8 @@ class ComplaintTicket {
       userName: json['userName'] ?? rawEmail.split('@').first,
       deviceId: joinedDeviceId,
       deviceIds: parsedDeviceIds,
+      deviceIdTopic: joinedDeviceIdTopic,
+      deviceIdTopics: parsedDeviceIdTopics,
       deviceTopic: json['deviceTopic'],
       location: json['location'],
       category: category,

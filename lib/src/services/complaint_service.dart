@@ -54,6 +54,8 @@ class AttachmentUploadPayload {
 class BatchTicketInput {
   final String deviceId;
   final List<String> deviceIds;
+  final String? deviceIdTopic;
+  final List<String> deviceIdTopics;
   final ComplaintCategory category;
   final List<ComplaintCategory> categories;
   final String? customCategoryText;
@@ -65,6 +67,8 @@ class BatchTicketInput {
   const BatchTicketInput({
     required this.deviceId,
     this.deviceIds = const [],
+    this.deviceIdTopic,
+    this.deviceIdTopics = const [],
     required this.category,
     this.categories = const [],
     this.customCategoryText,
@@ -422,6 +426,8 @@ class ComplaintService {
   Map<String, dynamic> _buildCreateTicketPayload({
     required String deviceId,
     List<String> deviceIds = const [],
+    String? deviceIdTopic,
+    List<String> deviceIdTopics = const [],
     required ComplaintCategory category,
     List<ComplaintCategory> categories = const [],
     String? customCategoryText,
@@ -437,6 +443,11 @@ class ComplaintService {
         .where((d) => d.isNotEmpty)
         .take(25)
         .toList();
+    final List<String> effectiveTopics = deviceIdTopics
+        .map((t) => t.trim())
+        .where((t) => t.contains('#'))
+        .take(25)
+        .toList();
 
     final Map<String, dynamic> payload = {
       if (effectiveDevices.length > 1)
@@ -445,6 +456,14 @@ class ComplaintService {
         'deviceId': effectiveDevices.first
       else
         'deviceId': deviceId.trim(),
+      if (effectiveTopics.length > 1)
+        'deviceid#topics': effectiveTopics
+      else if (effectiveTopics.length == 1)
+        'deviceid#topic': effectiveTopics.first
+      else if (deviceIdTopic != null &&
+          deviceIdTopic.trim().isNotEmpty &&
+          deviceIdTopic.contains('#'))
+        'deviceid#topic': deviceIdTopic.trim(),
       'subject': subject.trim(),
       if (effectiveCats.length > 1)
         'issueTypes': effectiveCats.map((c) => c.apiValue).toSet().toList()
@@ -509,6 +528,8 @@ class ComplaintService {
     required String userName,
     required String deviceId,
     List<String> deviceIds = const [],
+    String? deviceIdTopic,
+    List<String> deviceIdTopics = const [],
     String? deviceTopic,
     String? location,
     required ComplaintCategory category,
@@ -535,6 +556,9 @@ class ComplaintService {
     final payload = _buildCreateTicketPayload(
       deviceId: deviceId,
       deviceIds: deviceIds,
+      deviceIdTopic: deviceIdTopic ??
+          (deviceTopic != null && deviceTopic.contains('#') ? deviceTopic : null),
+      deviceIdTopics: deviceIdTopics,
       category: category,
       categories: categories,
       customCategoryText: customCategoryText,
@@ -579,6 +603,8 @@ class ComplaintService {
       userName: userName,
       deviceId: effectiveDevices.join(', '),
       deviceIds: effectiveDevices,
+      deviceIdTopic: deviceIdTopic,
+      deviceIdTopics: deviceIdTopics,
       deviceTopic: deviceTopic,
       location: location,
       category: effectiveCats.first,
@@ -613,6 +639,8 @@ class ComplaintService {
         .map((item) => _buildCreateTicketPayload(
               deviceId: item.deviceId,
               deviceIds: item.deviceIds,
+              deviceIdTopic: item.deviceIdTopic,
+              deviceIdTopics: item.deviceIdTopics,
               category: item.category,
               categories: item.categories,
               customCategoryText: item.customCategoryText,
@@ -664,6 +692,8 @@ class ComplaintService {
           userName: userName,
           deviceId: effectiveDevices.join(', '),
           deviceIds: effectiveDevices,
+          deviceIdTopic: item.deviceIdTopic,
+          deviceIdTopics: item.deviceIdTopics,
           category: effectiveCats.first,
           categories: effectiveCats,
           isCustomCategory: effectiveCats.contains(ComplaintCategory.other),

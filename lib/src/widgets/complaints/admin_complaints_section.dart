@@ -108,6 +108,7 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
         final q = _searchQuery.trim().toLowerCase();
         final match = t.ticketId.toLowerCase().contains(q) ||
             t.deviceId.toLowerCase().contains(q) ||
+            t.effectiveDeviceIdTopics.any((dt) => dt.toLowerCase().contains(q)) ||
             t.userEmail.toLowerCase().contains(q) ||
             t.subject.toLowerCase().contains(q) ||
             t.displayCategory.toLowerCase().contains(q);
@@ -784,6 +785,23 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
                             ),
                           ],
                         )),
+                    ...ticket.effectiveDeviceIdTopics.map((devTopic) => Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.05),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: isDark ? Colors.white12 : Colors.black12),
+                          ),
+                          child: Text(
+                            devTopic,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.white70 : Colors.black87,
+                            ),
+                          ),
+                        )),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1023,6 +1041,23 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
                                   ),
                                 ),
                               ],
+                            )),
+                        ...ticket.effectiveDeviceIdTopics.map((devTopic) => Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.05),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: isDark ? Colors.white12 : Colors.black12),
+                              ),
+                              child: Text(
+                                devTopic,
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark ? Colors.white70 : Colors.black87,
+                                ),
+                              ),
                             )),
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1468,6 +1503,29 @@ class _AdminTicketDetailDialogState extends State<_AdminTicketDetailDialog> {
                                               ),
                                             ),
                                           ],
+                                        ),
+                                      )),
+                                  // deviceid#topic chip(s)
+                                  ..._ticket.effectiveDeviceIdTopics.map((devTopic) => Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 7, vertical: 2.5),
+                                        decoration: BoxDecoration(
+                                          color: isDark
+                                              ? Colors.white.withOpacity(0.08)
+                                              : Colors.black.withOpacity(0.05),
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(
+                                            color: isDark ? Colors.white12 : Colors.black12,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          devTopic,
+                                          style: TextStyle(
+                                            fontFamily: 'monospace',
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: isDark ? Colors.white70 : Colors.black87,
+                                          ),
                                         ),
                                       )),
                                 ],

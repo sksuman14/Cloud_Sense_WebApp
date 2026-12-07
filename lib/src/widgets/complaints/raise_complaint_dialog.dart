@@ -42,6 +42,7 @@ class RaiseComplaintDialog extends StatefulWidget {
   final String? initialDeviceTopic;
   final String? initialLocation;
   final List<String> availableDevices;
+  final Map<String, String> deviceTopicMap;
   final Map<String, dynamic>? initialTelemetry;
   final Function(ComplaintTicket)? onSubmitted;
 
@@ -51,6 +52,7 @@ class RaiseComplaintDialog extends StatefulWidget {
     this.initialDeviceTopic,
     this.initialLocation,
     this.availableDevices = const [],
+    this.deviceTopicMap = const {},
     this.initialTelemetry,
     this.onSubmitted,
   });
@@ -61,6 +63,7 @@ class RaiseComplaintDialog extends StatefulWidget {
     String? initialDeviceTopic,
     String? initialLocation,
     List<String> availableDevices = const [],
+    Map<String, String> deviceTopicMap = const {},
     Map<String, dynamic>? initialTelemetry,
   }) {
     return showDialog<ComplaintTicket>(
@@ -71,6 +74,7 @@ class RaiseComplaintDialog extends StatefulWidget {
         initialDeviceTopic: initialDeviceTopic,
         initialLocation: initialLocation,
         availableDevices: availableDevices,
+        deviceTopicMap: deviceTopicMap,
         initialTelemetry: initialTelemetry,
       ),
     );
@@ -234,6 +238,18 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
     });
   }
 
+  String? _resolveDeviceIdTopic(String device) {
+    final fromMap = widget.deviceTopicMap[device];
+    if (fromMap != null && fromMap.contains('#')) {
+      return fromMap;
+    }
+    if (widget.initialDeviceTopic != null &&
+        widget.initialDeviceTopic!.contains('#')) {
+      return widget.initialDeviceTopic;
+    }
+    return null;
+  }
+
   int get _totalTicketCount =>
       _drafts.fold<int>(0, (sum, d) => sum + (d.selectedDevices.isEmpty ? 1 : d.selectedDevices.length));
 
@@ -295,6 +311,7 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
         final d = _drafts.first;
         final categories = d.selectedCategories.toList();
         final device = d.selectedDevices.first;
+        final resolvedTopic = _resolveDeviceIdTopic(device);
         final uploadPayloads = d.attachedFiles
             .map((f) => AttachmentUploadPayload.fromPlatformFile(f))
             .toList();
@@ -304,7 +321,9 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
           userName: name,
           deviceId: device,
           deviceIds: [device],
-          deviceTopic: widget.initialDeviceTopic,
+          deviceIdTopic: resolvedTopic,
+          deviceIdTopics: resolvedTopic != null ? [resolvedTopic] : const [],
+          deviceTopic: resolvedTopic ?? widget.initialDeviceTopic,
           location: widget.initialLocation,
           category: categories.first,
           categories: categories,
@@ -353,10 +372,13 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
               .toList();
 
           for (final device in d.selectedDevices) {
+            final resolvedTopic = _resolveDeviceIdTopic(device);
             batchItems.add(
               BatchTicketInput(
                 deviceId: device,
                 deviceIds: [device],
+                deviceIdTopic: resolvedTopic,
+                deviceIdTopics: resolvedTopic != null ? [resolvedTopic] : const [],
                 category: categories.first,
                 categories: categories,
                 customCategoryText: categories.contains(ComplaintCategory.other)
@@ -872,10 +894,11 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
         builder: (ctx, setLocalState) {
           final filtered = searchQuery.trim().isEmpty
               ? devices
-              : devices
-                  .where((d) =>
-                      d.toLowerCase().contains(searchQuery.trim().toLowerCase()))
-                  .toList();
+              : devices.where((d) {
+                  final q = searchQuery.trim().toLowerCase();
+                  final devTopic = (_resolveDeviceIdTopic(d) ?? '').toLowerCase();
+                  return d.toLowerCase().contains(q) || devTopic.contains(q);
+                }).toList();
 
           return AlertDialog(
             backgroundColor: isDark ? const Color(0xFF0F1E2E) : Colors.white,
@@ -944,6 +967,7 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
                             ),
                             itemBuilder: (_, idx) {
                               final d = filtered[idx];
+                              final devTopic = _resolveDeviceIdTopic(d);
                               final checked = tempSelected.contains(d);
                               return CheckboxListTile(
                                 dense: true,
@@ -960,6 +984,18 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
                                     color: isDark ? Colors.white : Colors.black87,
                                   ),
                                 ),
+                                subtitle: (devTopic != null && devTopic.isNotEmpty)
+                                    ? Text(
+                                        devTopic,
+                                        style: TextStyle(
+                                          fontFamily: 'monospace',
+                                          fontSize: 10.5,
+                                          color: isDark
+                                              ? Colors.white54
+                                              : Colors.black54,
+                                        ),
+                                      )
+                                    : null,
                                 value: checked,
                                 onChanged: (val) {
                                   setLocalState(() {
@@ -1021,6 +1057,9 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
 
   Widget _buildDeviceSelector(_TicketDraft draft, bool isDark) {
     final selectedList = draft.selectedDevices.toList();
+    final singleTopic = selectedList.length == 1
+        ? _resolveDeviceIdTopic(selectedList.first)
+        : null;
     final summaryText = selectedList.isEmpty
         ? 'Select device(s)...'
         : selectedList.length <= 2
@@ -1046,14 +1085,32 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
                     size: 16, color: Color(0xFF0284C7)),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    summaryText,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        summaryText,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
+                      ),
+                      if (singleTopic != null && singleTopic.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          singleTopic,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 10.5,
+                            color: isDark ? Colors.white60 : Colors.black54,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 Icon(Icons.search_rounded,
@@ -1071,9 +1128,12 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
             spacing: 6,
             runSpacing: 6,
             children: selectedList.map((d) {
+              final devTopic = _resolveDeviceIdTopic(d);
               return InputChip(
                 label: Text(
-                  d,
+                  (devTopic != null && devTopic.isNotEmpty)
+                      ? '$d ($devTopic)'
+                      : d,
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
