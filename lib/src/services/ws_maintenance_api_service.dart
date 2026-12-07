@@ -138,11 +138,13 @@ class WsMaintenanceApiService {
         'parameters': parameters,
         'action': action,
         'fixedBy': fixedBy,
-        'hardwareChange': hardwareChange,
         'remarks': remarks,
       };
-      if (newDeviceId.trim().isNotEmpty) {
-        payload['newDeviceId'] = newDeviceId.trim();
+      if (action.toUpperCase() == 'FIX') {
+        payload['hardwareChange'] = hardwareChange;
+        if (newDeviceId.trim().isNotEmpty) {
+          payload['newDeviceId'] = newDeviceId.trim();
+        }
       }
       final body = jsonEncode(payload);
 

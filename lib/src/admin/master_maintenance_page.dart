@@ -8,7 +8,10 @@ import 'package:provider/provider.dart';
 import 'package:cloud_sense_webapp/main.dart';
 import 'package:cloud_sense_webapp/src/views/home/home_theme.dart';
 import 'package:cloud_sense_webapp/src/services/ws_maintenance_api_service.dart';
+import 'package:cloud_sense_webapp/src/models/complaint_model.dart';
+import 'package:cloud_sense_webapp/src/services/complaint_service.dart';
 import 'package:cloud_sense_webapp/src/utils/file_download_helper.dart';
+import 'package:cloud_sense_webapp/src/utils/prefix_mapping.dart';
 import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 class MasterMaintenanceSheetPage extends StatefulWidget {
@@ -175,6 +178,18 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
     }
   }
 
+  String _resolveDisplayDeviceName(Map<String, dynamic> s) {
+    final sensorId = (s['Sensor ID'] ?? '').toString().trim();
+    final currentDeviceId = (s['Current DeviceId'] ?? '').toString().trim();
+    final rawId = currentDeviceId.isNotEmpty
+        ? currentDeviceId
+        : (sensorId.contains('#') ? sensorId.split('#').first : sensorId);
+    return DevicePrefixUtils.getDisplaySensorName({
+      'deviceid#topic': sensorId,
+      'DeviceId': rawId,
+    });
+  }
+
   List<Map<String, dynamic>> get _filteredSensors {
     return _allSensors.where((s) {
       final sensorId = (s['Sensor ID'] ?? '').toString().toLowerCase();
@@ -192,10 +207,13 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
       final hardwareChange = (s['Hardware Change'] ?? '').toString().toLowerCase();
       final pastDeviceId = (s['Past DeviceId'] ?? '').toString().toLowerCase();
       final currentDeviceId = (s['Current DeviceId'] ?? '').toString().toLowerCase();
+      final openTicketIds = (s['Open Ticket IDs'] ?? '').toString().toLowerCase();
+      final displayName = _resolveDisplayDeviceName(s).toLowerCase();
 
       if (_searchQuery.isNotEmpty) {
         final q = _searchQuery.toLowerCase();
         final matches = sensorId.contains(q) ||
+            displayName.contains(q) ||
             city.contains(q) ||
             district.contains(q) ||
             state.contains(q) ||
@@ -209,7 +227,8 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
             remarks.contains(q) ||
             hardwareChange.contains(q) ||
             pastDeviceId.contains(q) ||
-            currentDeviceId.contains(q);
+            currentDeviceId.contains(q) ||
+            openTicketIds.contains(q);
         if (!matches) return false;
       }
 
@@ -233,6 +252,22 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
       }
     }).toList()
       ..sort((a, b) {
+        int ticketScore(Map<String, dynamic> s) {
+          final count = int.tryParse((s['Ticket Count'] ?? '0').toString().trim()) ?? 0;
+          if (count > 0) return count;
+          final openIds = (s['Open Ticket IDs'] ?? '').toString().trim();
+          if (openIds.isNotEmpty) return 1;
+          final issues = (s['Detected Issues'] ?? '').toString();
+          if (issues.contains('Ticket:')) return 1;
+          return 0;
+        }
+
+        final scoreA = ticketScore(a);
+        final scoreB = ticketScore(b);
+        if (scoreA != scoreB) {
+          return scoreB.compareTo(scoreA); // Sensors with complaints/tickets always come on top
+        }
+
         final valA = (a[_sortColumn] ?? '').toString();
         final valB = (b[_sortColumn] ?? '').toString();
         final comp = valA.compareTo(valB);
@@ -262,7 +297,7 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
 
     final buffer = StringBuffer();
     buffer.writeln(
-      'Sensor ID,Past DeviceId,Current DeviceId,City,District,State,Connectivity Status,Deployment Date,Data Quality Status,Detected Issues,Resolved Parameters,Verification Status,Last Resolved Time,Resolved By,Hardware Change,Remarks',
+      'Sensor ID,Past DeviceId,Current DeviceId,City,District,State,Connectivity Status,Deployment Date,Data Quality Status,Detected Issues,Resolved Parameters,Verification Status,Last Resolved Time,Resolved By,Hardware Change,Open Ticket IDs,Ticket Count,Remarks',
     );
 
     for (final s in list) {
@@ -281,10 +316,12 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
       final lastDate = _escapeCsv(s['Last Resolved Time'] ?? s['Last Resolution Date']);
       final resolvedBy = _escapeCsv(s['Resolved By']);
       final hardwareChange = _escapeCsv(s['Hardware Change']);
+      final openTicketIds = _escapeCsv(s['Open Ticket IDs']);
+      final ticketCount = _escapeCsv(s['Ticket Count']);
       final remarks = _escapeCsv(s['Remarks']);
 
       buffer.writeln(
-        '$sensorId,$pastDeviceId,$currentDeviceId,$city,$district,$state,$connectivity,$deploymentDate,$qualityStatus,$issues,$resolved,$status,$lastDate,$resolvedBy,$hardwareChange,$remarks',
+        '$sensorId,$pastDeviceId,$currentDeviceId,$city,$district,$state,$connectivity,$deploymentDate,$qualityStatus,$issues,$resolved,$status,$lastDate,$resolvedBy,$hardwareChange,$openTicketIds,$ticketCount,$remarks',
       );
     }
 
@@ -316,6 +353,265 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
         onSuccess: () {
           _loadDistrictsAndSensors(_selectedState!);
         },
+      ),
+    );
+  }
+
+  Widget _buildTicketsCell(Map<String, dynamic> s, bool isDark, Color textSubtle) {
+    final openIdsStr = (s['Open Ticket IDs'] ?? '').toString().trim();
+    final ticketIds = openIdsStr
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final count = int.tryParse((s['Ticket Count'] ?? '0').toString().trim()) ?? ticketIds.length;
+
+    if (count <= 0 && ticketIds.isEmpty) {
+      return Text('-', style: TextStyle(color: textSubtle));
+    }
+
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(
+            color: const Color(0xFFA855F7).withOpacity(0.18),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFA855F7).withOpacity(0.45)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.confirmation_number_outlined, size: 11, color: Color(0xFFC084FC)),
+              const SizedBox(width: 3),
+              Text(
+                '$count Ticket${count == 1 ? '' : 's'}',
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFC084FC),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ...ticketIds.map((tId) => InkWell(
+              onTap: () => _openTicketDetailDialog(tId),
+              borderRadius: BorderRadius.circular(6),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0284C7).withOpacity(0.14),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: const Color(0xFF0284C7).withOpacity(0.4)),
+                ),
+                child: Text(
+                  tId,
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            )),
+      ],
+    );
+  }
+
+  Future<void> _openTicketDetailDialog(String ticketId) async {
+    final isDark = widget.isDarkMode;
+    final cardBg = isDark ? const Color(0xFF162332) : Colors.white;
+    final textStrong = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
+    final textSubtle = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => FutureBuilder<ComplaintTicket?>(
+        future: ComplaintService().getComplaintById(ticketId),
+        builder: (ctx, snapshot) {
+          return AlertDialog(
+            backgroundColor: cardBg,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            title: Row(
+              children: [
+                const Icon(Icons.confirmation_number_rounded, color: Color(0xFFA855F7), size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SelectableText(
+                    ticketId,
+                    style: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: textStrong,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 460,
+              child: snapshot.connectionState == ConnectionState.waiting
+                  ? const SizedBox(
+                      height: 100,
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  : snapshot.hasError || snapshot.data == null
+                      ? Text(
+                          snapshot.hasError
+                              ? 'Failed to load ticket: ${snapshot.error}'
+                              : 'Ticket $ticketId not found.',
+                          style: const TextStyle(color: Color(0xFFEF4444), fontSize: 13),
+                        )
+                      : _buildTicketModalContent(snapshot.data!, isDark, textStrong, textSubtle, ctx),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildTicketModalContent(
+    ComplaintTicket ticket,
+    bool isDark,
+    Color textStrong,
+    Color textSubtle,
+    BuildContext dialogCtx,
+  ) {
+    bool isResolving = false;
+    return StatefulBuilder(
+      builder: (ctx, setLocalState) => SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: ticket.status.color.withOpacity(0.18),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: ticket.status.color.withOpacity(0.5)),
+                  ),
+                  child: Text(
+                    ticket.status.label,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: ticket.status.color,
+                    ),
+                  ),
+                ),
+                ...ticket.effectiveCategories.map((cat) => Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: cat.color.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        ticket.labelForCategory(cat),
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: cat.color),
+                      ),
+                    )),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              ticket.subject,
+              style: TextStyle(color: textStrong, fontWeight: FontWeight.bold, fontSize: 14),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'By: ${ticket.userEmail} • Device: ${ticket.effectiveDeviceIdTopics.isNotEmpty ? ticket.effectiveDeviceIdTopics.join(", ") : ticket.deviceId}',
+              style: TextStyle(color: textSubtle, fontSize: 11.5),
+            ),
+            if (ticket.description.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF0F1722) : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: isDark ? Colors.white12 : Colors.black12),
+                ),
+                child: Text(
+                  ticket.description,
+                  style: TextStyle(color: textStrong, fontSize: 12.5, height: 1.4),
+                ),
+              ),
+            ],
+            if (ticket.status != ComplaintStatus.resolved &&
+                ticket.status != ComplaintStatus.closed) ...[
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF10B981),
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: isResolving
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        )
+                      : const Icon(Icons.check_circle_outline_rounded, size: 16),
+                  label: Text(isResolving ? 'Resolving...' : 'Mark Ticket Resolved'),
+                  onPressed: isResolving
+                      ? null
+                      : () async {
+                          setLocalState(() => isResolving = true);
+                          try {
+                            await ComplaintService().updateComplaintStatus(
+                              ticketId: ticket.ticketId,
+                              status: ComplaintStatus.resolved,
+                              optionalResolutionNote: 'Resolved from Master Maintenance Sheet',
+                              adminEmail: widget.adminEmail,
+                            );
+                            if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: const Color(0xFF10B981),
+                                  content: Text('Ticket ${ticket.ticketId} marked RESOLVED'),
+                                ),
+                              );
+                              _loadDistrictsAndSensors(_selectedState ?? 'Punjab');
+                            }
+                          } catch (e) {
+                            setLocalState(() => isResolving = false);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: const Color(0xFFEF4444),
+                                  content: Text('Failed to resolve ticket: $e'),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -740,8 +1036,13 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
       );
     }
 
-    final Color badgeColor = isResolved ? const Color(0xFF10B981) : const Color(0xFFEF4444);
-    final Color textColor = isResolved ? const Color(0xFF34D399) : const Color(0xFFF87171);
+    final firstIsTicket = !isResolved && items.first.startsWith('Ticket:');
+    final Color badgeColor = isResolved
+        ? const Color(0xFF10B981)
+        : (firstIsTicket ? const Color(0xFFA855F7) : const Color(0xFFEF4444));
+    final Color textColor = isResolved
+        ? const Color(0xFF34D399)
+        : (firstIsTicket ? const Color(0xFFC084FC) : const Color(0xFFF87171));
 
     if (items.length == 1) {
       return Container(
@@ -751,13 +1052,22 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
           borderRadius: BorderRadius.circular(5),
           border: Border.all(color: badgeColor.withOpacity(0.4)),
         ),
-        child: Text(
-          items.first,
-          style: TextStyle(
-            color: textColor,
-            fontSize: 10.5,
-            fontWeight: FontWeight.w700,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (firstIsTicket) ...[
+              Icon(Icons.confirmation_number_outlined, size: 11, color: textColor),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              items.first,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -1894,6 +2204,7 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
       itemBuilder: (context, index) {
         final s = items[index];
         final sensorId = (s['Sensor ID'] ?? '').toString();
+        final displayName = _resolveDisplayDeviceName(s);
         final city = (s['City'] ?? '').toString();
         final district = (s['District'] ?? '').toString();
         final state = (s['State'] ?? '').toString();
@@ -1957,14 +2268,29 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: SelectableText(
-                        sensorId,
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (displayName.isNotEmpty && displayName != sensorId)
+                            Text(
+                              displayName,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: textStrong,
+                              ),
+                            ),
+                          SelectableText(
+                            sensorId,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.w700,
+                              fontSize: (displayName.isNotEmpty && displayName != sensorId) ? 11.5 : 13,
+                              color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     IconButton(
@@ -2071,6 +2397,19 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                       ],
                     ),
                     const SizedBox(height: 8),
+
+                    // Open Support Tickets (if any)
+                    if ((s['Open Ticket IDs'] ?? '').toString().trim().isNotEmpty ||
+                        (int.tryParse((s['Ticket Count'] ?? '0').toString()) ?? 0) > 0) ...[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Tickets: ', style: TextStyle(color: textSubtle, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                          Expanded(child: _buildTicketsCell(s, isDark, textSubtle)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
 
                     // Resolved Parameters
                     if (resolvedList.isNotEmpty) ...[
@@ -2351,7 +2690,14 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                     DataColumn(
                       label: _buildColumnHeader(
                         'Detected Issues',
-                        'Sensor parameters (such as Humidity, Pressure, or Temperature) currently flagged with issues by Quality Check.',
+                        'Sensor parameters (such as Humidity, Pressure, or Temperature) currently flagged with issues by Quality Check or user Support Tickets.',
+                        textSubtle,
+                      ),
+                    ),
+                    DataColumn(
+                      label: _buildColumnHeader(
+                        'Open Tickets',
+                        'Active Support Ticket IDs linked to this station. Click a ticket ID to view or resolve it.',
                         textSubtle,
                       ),
                     ),
@@ -2396,6 +2742,7 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                   rows: List.generate(items.length, (index) {
                     final s = items[index];
                     final sensorId = (s['Sensor ID'] ?? '').toString();
+                    final displayName = _resolveDisplayDeviceName(s);
                     final city = (s['City'] ?? '').toString();
                     final district = (s['District'] ?? '').toString();
                     final state = (s['State'] ?? '').toString();
@@ -2424,36 +2771,52 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                           ),
                         ),
 
-                        // Sensor ID (with 1-click copy)
+                        // Sensor ID & Device Name (with 1-click copy)
                         DataCell(
-                          Row(
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              SelectableText(
-                                sensorId,
-                                style: TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontWeight: FontWeight.w700,
-                                  color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                                  fontSize: 12,
+                              if (displayName.isNotEmpty && displayName != sensorId)
+                                Text(
+                                  displayName,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                    color: textStrong,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 4),
-                              IconButton(
-                                icon: const Icon(Icons.copy_rounded, size: 14),
-                                tooltip: 'Copy Sensor ID',
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(),
-                                onPressed: () {
-                                  Clipboard.setData(ClipboardData(text: sensorId));
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text('Copied $sensorId'),
-                                      duration: const Duration(seconds: 1),
-                                      behavior: SnackBarBehavior.floating,
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SelectableText(
+                                    sensorId,
+                                    style: TextStyle(
+                                      fontFamily: 'monospace',
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+                                      fontSize: (displayName.isNotEmpty && displayName != sensorId) ? 11 : 12,
                                     ),
-                                  );
-                                },
+                                  ),
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    icon: const Icon(Icons.copy_rounded, size: 14),
+                                    tooltip: 'Copy Sensor ID',
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    onPressed: () {
+                                      Clipboard.setData(ClipboardData(text: sensorId));
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Copied $sensorId'),
+                                          duration: const Duration(seconds: 1),
+                                          behavior: SnackBarBehavior.floating,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -2506,6 +2869,9 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                             textSubtle: textSubtle,
                           ),
                         ),
+
+                        // Open Support Tickets
+                        DataCell(_buildTicketsCell(s, isDark, textSubtle)),
 
                         // Resolved Parameters Chips
                         DataCell(
@@ -2953,6 +3319,70 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
         newDeviceId: newDeviceId,
         remarks: _remarksController.text.trim(),
       );
+
+      if (!mounted) return;
+
+      // Optional Post-Fix Ticket Closure Prompt (Section 6.3)
+      final openTicketIds = (widget.sensor['Open Ticket IDs'] ?? '')
+          .toString()
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      final touchedTicketIssues = params.any((p) => p.startsWith('Ticket:'));
+      if (openTicketIds.isNotEmpty && touchedTicketIssues) {
+        final shouldResolve = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: widget.isDarkMode ? const Color(0xFF162332) : Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            title: Text(
+              'Resolve Linked Support Ticket(s)?',
+              style: TextStyle(
+                color: widget.isDarkMode ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A),
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            content: Text(
+              'This station has open support ticket(s): ${openTicketIds.join(", ")}.\n\nWould you like to mark them RESOLVED now so the customer receives a resolution email?',
+              style: TextStyle(
+                color: widget.isDarkMode ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                fontSize: 13,
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Keep Open'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Mark Resolved'),
+              ),
+            ],
+          ),
+        );
+
+        if (shouldResolve == true) {
+          for (final tId in openTicketIds) {
+            try {
+              await ComplaintService().updateComplaintStatus(
+                ticketId: tId,
+                status: ComplaintStatus.resolved,
+                optionalResolutionNote: _remarksController.text.trim().isNotEmpty
+                    ? _remarksController.text.trim()
+                    : 'Resolved via Master Maintenance Sheet ($action by $fixedBy)',
+                adminEmail: widget.adminEmail,
+              );
+            } catch (_) {}
+          }
+        }
+      }
 
       if (!mounted) return;
       Navigator.pop(context);
