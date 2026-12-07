@@ -234,11 +234,14 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
     });
   }
 
-  String _generateSubject(_TicketDraft draft) {
+  int get _totalTicketCount =>
+      _drafts.fold<int>(0, (sum, d) => sum + (d.selectedDevices.isEmpty ? 1 : d.selectedDevices.length));
+
+  String _generateSubject(_TicketDraft draft, {String? singleDevice}) {
     if (draft.subjectController.text.trim().isNotEmpty) {
       return draft.subjectController.text.trim();
     }
-    final devicesLabel = draft.selectedDevices.join(', ');
+    final devicesLabel = singleDevice ?? draft.selectedDevices.join(', ');
     if (draft.selectedCategories.contains(ComplaintCategory.other) &&
         draft.customCategoryController.text.trim().isNotEmpty &&
         draft.selectedCategories.length == 1) {
@@ -271,6 +274,13 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
       }
     }
 
+    final totalTickets = _totalTicketCount;
+    if (totalTickets > _maxBatchTickets) {
+      setState(() => _errorMessage =
+          'Total tickets across all selected devices cannot exceed $_maxBatchTickets (currently $totalTickets).');
+      return;
+    }
+
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
@@ -281,10 +291,10 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
       final email = userProvider.userEmail ?? 'user@cloudsense.com';
       final name = userProvider.userName ?? email.split('@').first;
 
-      if (_drafts.length == 1) {
+      if (totalTickets == 1) {
         final d = _drafts.first;
         final categories = d.selectedCategories.toList();
-        final devices = d.selectedDevices.toList();
+        final device = d.selectedDevices.first;
         final uploadPayloads = d.attachedFiles
             .map((f) => AttachmentUploadPayload.fromPlatformFile(f))
             .toList();
@@ -292,8 +302,8 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
         final ticket = await ComplaintService().submitComplaint(
           userEmail: email,
           userName: name,
-          deviceId: devices.join(', '),
-          deviceIds: devices,
+          deviceId: device,
+          deviceIds: [device],
           deviceTopic: widget.initialDeviceTopic,
           location: widget.initialLocation,
           category: categories.first,
@@ -303,7 +313,7 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
               ? d.customCategoryController.text.trim()
               : null,
           priority: d.isUrgent ? ComplaintPriority.critical : ComplaintPriority.medium,
-          subject: _generateSubject(d),
+          subject: _generateSubject(d, singleDevice: device),
           description: d.descriptionController.text.trim(),
           files: uploadPayloads,
         );
@@ -333,27 +343,33 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
           );
         }
       } else {
-        final batchItems = _drafts.map((d) {
+        // Expand each selected device into its own separate ticket in the batch
+        // so Admin sees and manages every device's ticket independently.
+        final List<BatchTicketInput> batchItems = [];
+        for (final d in _drafts) {
           final categories = d.selectedCategories.toList();
-          final devices = d.selectedDevices.toList();
           final uploadPayloads = d.attachedFiles
               .map((f) => AttachmentUploadPayload.fromPlatformFile(f))
               .toList();
 
-          return BatchTicketInput(
-            deviceId: devices.join(', '),
-            deviceIds: devices,
-            category: categories.first,
-            categories: categories,
-            customCategoryText: categories.contains(ComplaintCategory.other)
-                ? d.customCategoryController.text.trim()
-                : null,
-            priority: d.isUrgent ? ComplaintPriority.critical : ComplaintPriority.medium,
-            subject: _generateSubject(d),
-            description: d.descriptionController.text.trim(),
-            files: uploadPayloads,
-          );
-        }).toList();
+          for (final device in d.selectedDevices) {
+            batchItems.add(
+              BatchTicketInput(
+                deviceId: device,
+                deviceIds: [device],
+                category: categories.first,
+                categories: categories,
+                customCategoryText: categories.contains(ComplaintCategory.other)
+                    ? d.customCategoryController.text.trim()
+                    : null,
+                priority: d.isUrgent ? ComplaintPriority.critical : ComplaintPriority.medium,
+                subject: _generateSubject(d, singleDevice: device),
+                description: d.descriptionController.text.trim(),
+                files: uploadPayloads,
+              ),
+            );
+          }
+        }
 
         final createdTickets = await ComplaintService().submitBatchComplaints(
           userEmail: email,
@@ -468,8 +484,8 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              _drafts.length > 1
-                                  ? 'Report Issues (${_drafts.length} Tickets)'
+                              _totalTicketCount > 1
+                                  ? 'Report Issues ($_totalTicketCount Separate Tickets)'
                                   : 'Report an Issue',
                               style: TextStyle(
                                 fontFamily: 'OpenSans',
@@ -479,8 +495,8 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
                               ),
                             ),
                             Text(
-                              _drafts.length > 1
-                                  ? 'All tickets will be submitted together with 1 summary email'
+                              _totalTicketCount > 1
+                                  ? 'Creates 1 separate ticket per device with 1 summary email'
                                   : 'Select one or more issues & devices, or add another ticket',
                               style: TextStyle(
                                 fontSize: 11.5,
@@ -619,8 +635,8 @@ class _RaiseComplaintDialogState extends State<RaiseComplaintDialog> {
                         label: Text(
                           _isSubmitting
                               ? 'Sending...'
-                              : (_drafts.length > 1
-                                  ? 'Submit ${_drafts.length} Tickets'
+                              : (_totalTicketCount > 1
+                                  ? 'Submit $_totalTicketCount Tickets'
                                   : 'Submit Report'),
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                         ),
