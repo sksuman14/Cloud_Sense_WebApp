@@ -725,30 +725,29 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
                         ],
                       ),
                     ),
-                    if (ticket.isCustomCategory)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF10B981).withOpacity(0.18),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(color: const Color(0xFF10B981).withOpacity(0.5)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.edit_note, size: 11, color: Color(0xFF10B981)),
-                            const SizedBox(width: 3),
-                            Text(
-                              'CUSTOM: ${ticket.displayCategory}',
-                              style: const TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF10B981),
+                    ...ticket.effectiveCategories.map((cat) => Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: cat.color.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: cat.color.withOpacity(0.45)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(cat.icon, size: 11, color: cat.color),
+                              const SizedBox(width: 3),
+                              Text(
+                                ticket.labelForCategory(cat),
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: cat.color,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
+                            ],
+                          ),
+                        )),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -770,21 +769,21 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.sensors_rounded, size: 12, color: isDark ? Colors.white54 : Colors.black45),
-                        const SizedBox(width: 4),
-                        Text(
-                          ticket.deviceId,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.white70 : Colors.black87,
-                          ),
-                        ),
-                      ],
-                    ),
+                    ...ticket.effectiveDeviceIds.map((devId) => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.sensors_rounded, size: 12, color: isDark ? Colors.white54 : Colors.black45),
+                            const SizedBox(width: 4),
+                            Text(
+                              devId,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? Colors.white70 : Colors.black87,
+                              ),
+                            ),
+                          ],
+                        )),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -934,34 +933,32 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
                               ),
                               if (unreadCount > 0)
                                 _buildNotificationBadge(unreadCount),
-                              if (ticket.isCustomCategory)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF10B981).withOpacity(0.18),
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(
-                                      color: const Color(0xFF10B981).withOpacity(0.5),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(Icons.edit_note,
-                                          size: 11, color: Color(0xFF10B981)),
-                                      const SizedBox(width: 3),
-                                      Text(
-                                        'CUSTOM: ${ticket.displayCategory}',
-                                        style: const TextStyle(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF10B981),
-                                        ),
+                              ...ticket.effectiveCategories.map((cat) => Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: cat.color.withOpacity(0.15),
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(
+                                        color: cat.color.withOpacity(0.45),
                                       ),
-                                    ],
-                                  ),
-                                ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(cat.icon, size: 11, color: cat.color),
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          ticket.labelForCategory(cat),
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: cat.color,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )),
                             ],
                           ),
                         ),
@@ -1010,23 +1007,23 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.sensors_rounded,
-                                size: 13,
-                                color: isDark ? Colors.white54 : Colors.black45),
-                            const SizedBox(width: 4),
-                            Text(
-                              ticket.deviceId,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: isDark ? Colors.white70 : Colors.black87,
-                              ),
-                            ),
-                          ],
-                        ),
+                        ...ticket.effectiveDeviceIds.map((devId) => Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.sensors_rounded,
+                                    size: 13,
+                                    color: isDark ? Colors.white54 : Colors.black45),
+                                const SizedBox(width: 4),
+                                Text(
+                                  devId,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark ? Colors.white70 : Colors.black87,
+                                  ),
+                                ),
+                              ],
+                            )),
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -1424,56 +1421,55 @@ class _AdminTicketDetailDialogState extends State<_AdminTicketDetailDialog> {
                                 runSpacing: 6,
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  // Category chip
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 7, vertical: 2.5),
-                                    decoration: BoxDecoration(
-                                      color: _ticket.category.color.withOpacity(0.12),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(_ticket.category.icon,
-                                            size: 12, color: _ticket.category.color),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          _ticket.displayCategory,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: _ticket.category.color,
-                                          ),
+                                  // Category chip(s)
+                                  ..._ticket.effectiveCategories.map((cat) => Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 7, vertical: 2.5),
+                                        decoration: BoxDecoration(
+                                          color: cat.color.withOpacity(0.12),
+                                          borderRadius: BorderRadius.circular(6),
                                         ),
-                                      ],
-                                    ),
-                                  ),
-                                  // Device chip
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 7, vertical: 2.5),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF0284C7).withOpacity(0.1),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(Icons.sensors_rounded,
-                                            size: 12, color: Color(0xFF0284C7)),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          _ticket.deviceId,
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: Color(0xFF0284C7),
-                                          ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(cat.icon, size: 12, color: cat.color),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              _ticket.labelForCategory(cat),
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: cat.color,
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                      ],
-                                    ),
-                                  ),
+                                      )),
+                                  // Device chip(s)
+                                  ..._ticket.effectiveDeviceIds.map((devId) => Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 7, vertical: 2.5),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF0284C7).withOpacity(0.1),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(Icons.sensors_rounded,
+                                                size: 12, color: Color(0xFF0284C7)),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              devId,
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFF0284C7),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      )),
                                 ],
                               ),
                             ],

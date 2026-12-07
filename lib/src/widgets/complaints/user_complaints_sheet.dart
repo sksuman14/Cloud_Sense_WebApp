@@ -738,72 +738,65 @@ class _UserComplaintsSheetState extends State<UserComplaintsSheet> {
               runSpacing: 5,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                // Device badge
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.sensors_rounded,
-                        size: 13,
-                        color: isDark ? Colors.white54 : Colors.black45),
-                    const SizedBox(width: 3),
-                    Text(
-                      ticket.deviceId,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? Colors.white70 : Colors.black87,
+                // Device badge(s)
+                ...ticket.effectiveDeviceIds.map((devId) => Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0284C7).withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(4),
                       ),
-                    ),
-                  ],
-                ),
-                Text(
-                  '•',
-                  style: TextStyle(
-                    color: isDark ? Colors.white38 : Colors.black26,
-                  ),
-                ),
-                // Category badge (highlights custom issue if manual)
-                if (ticket.isCustomCategory) ...[
-                  Container(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.sensors_rounded,
+                              size: 12, color: Color(0xFF0284C7)),
+                          const SizedBox(width: 3),
+                          Text(
+                            devId,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF0284C7),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )),
+                // Category badge(s)
+                ...ticket.effectiveCategories.map((cat) {
+                  final label = ticket.labelForCategory(cat);
+                  return Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withOpacity(0.18),
+                      color: cat.color.withOpacity(0.14),
                       borderRadius: BorderRadius.circular(4),
                       border: Border.all(
-                        color: const Color(0xFF10B981).withOpacity(0.4),
+                        color: cat.color.withOpacity(0.35),
                       ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.edit_note,
-                            size: 11, color: Color(0xFF10B981)),
+                        Icon(cat.icon, size: 11, color: cat.color),
                         const SizedBox(width: 3),
                         ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 120),
+                          constraints: const BoxConstraints(maxWidth: 140),
                           child: Text(
-                            ticket.displayCategory,
+                            label,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 9.5,
+                            style: TextStyle(
+                              fontSize: 10,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF10B981),
+                              color: cat.color,
                             ),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ] else ...[
-                  Text(
-                    ticket.category.label,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isDark ? Colors.white54 : Colors.black54,
-                    ),
-                  ),
-                ],
+                  );
+                }),
                 // Status pill
                 Container(
                   padding:

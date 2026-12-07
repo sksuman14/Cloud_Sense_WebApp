@@ -50,6 +50,31 @@ class AttachmentUploadPayload {
   }
 }
 
+/// Input payload for a single ticket inside a batch submission
+class BatchTicketInput {
+  final String deviceId;
+  final List<String> deviceIds;
+  final ComplaintCategory category;
+  final List<ComplaintCategory> categories;
+  final String? customCategoryText;
+  final ComplaintPriority priority;
+  final String subject;
+  final String description;
+  final List<AttachmentUploadPayload> files;
+
+  const BatchTicketInput({
+    required this.deviceId,
+    this.deviceIds = const [],
+    required this.category,
+    this.categories = const [],
+    this.customCategoryText,
+    required this.priority,
+    required this.subject,
+    required this.description,
+    this.files = const [],
+  });
+}
+
 /// Service managing support tickets via the AWS Support Ticket API Gateway.
 ///
 /// Production Base URL: https://hd20svxcbh.execute-api.us-east-1.amazonaws.com
@@ -394,16 +419,100 @@ class ComplaintService {
   // TICKET CRUD & MESSAGING
   // ─────────────────────────────────────────────────────────────
 
+  Map<String, dynamic> _buildCreateTicketPayload({
+    required String deviceId,
+    List<String> deviceIds = const [],
+    required ComplaintCategory category,
+    List<ComplaintCategory> categories = const [],
+    String? customCategoryText,
+    required ComplaintPriority priority,
+    required String subject,
+    required String description,
+  }) {
+    final bool urgent = priority == ComplaintPriority.critical;
+    final List<ComplaintCategory> effectiveCats =
+        categories.isNotEmpty ? categories : [category];
+    final List<String> effectiveDevices = deviceIds
+        .map((d) => d.trim())
+        .where((d) => d.isNotEmpty)
+        .take(25)
+        .toList();
+
+    final Map<String, dynamic> payload = {
+      if (effectiveDevices.length > 1)
+        'deviceIds': effectiveDevices
+      else if (effectiveDevices.length == 1)
+        'deviceId': effectiveDevices.first
+      else
+        'deviceId': deviceId.trim(),
+      'subject': subject.trim(),
+      if (effectiveCats.length > 1)
+        'issueTypes': effectiveCats.map((c) => c.apiValue).toSet().toList()
+      else
+        'issueType': effectiveCats.first.apiValue,
+      'description': description.trim(),
+      'urgent': urgent,
+    };
+
+    // Include customIssue ONLY when OTHER is among the selected issueTypes
+    if (effectiveCats.contains(ComplaintCategory.other) &&
+        customCategoryText != null &&
+        customCategoryText.trim().isNotEmpty) {
+      payload['customIssue'] = customCategoryText.trim();
+    }
+
+    return payload;
+  }
+
+  Future<void> _uploadAndAttachFiles({
+    required String ticketId,
+    required List<AttachmentUploadPayload> files,
+    String messageText = 'Attached files from ticket creation',
+  }) async {
+    if (files.isEmpty) return;
+    final List<Map<String, dynamic>> uploaded = [];
+    for (final file in files.take(5)) {
+      final meta = await uploadAttachment(
+        ticketId: ticketId,
+        filename: file.filename,
+        contentType: file.contentType,
+        bytes: file.bytes,
+      );
+      uploaded.add({
+        'attachmentId': meta['attachmentId'],
+        'key': meta['key'],
+        'filename': meta['filename'],
+        'contentType': meta['contentType'],
+        if (meta['downloadUrl'] != null) 'downloadUrl': meta['downloadUrl'],
+        if (meta['url'] != null) 'url': meta['url'],
+        if (meta['maxBytes'] != null) 'maxBytes': meta['maxBytes'],
+      });
+    }
+
+    if (uploaded.isNotEmpty) {
+      debugPrint('[ComplaintService] Adding message with ${uploaded.length} attachments to ticket $ticketId');
+      await addMessage(
+        ticketId: ticketId,
+        message: messageText,
+        attachments: uploaded,
+      );
+      debugPrint('[ComplaintService] Attachments successfully posted to ticket $ticketId');
+    }
+  }
+
   /// Create a new ticket (POST /tickets).
+  /// Supports single or multiple issueTypes and deviceIds.
   /// If [files] are provided, uploads them via presigned S3 URLs and attaches them
   /// via an initial follow-up message.
   Future<ComplaintTicket> submitComplaint({
     required String userEmail,
     required String userName,
     required String deviceId,
+    List<String> deviceIds = const [],
     String? deviceTopic,
     String? location,
     required ComplaintCategory category,
+    List<ComplaintCategory> categories = const [],
     bool isCustomCategory = false,
     String? customCategoryText,
     required ComplaintPriority priority,
@@ -417,28 +526,22 @@ class ComplaintService {
     final uri = Uri.parse('$apiBaseUrl/tickets');
 
     final bool urgent = priority == ComplaintPriority.critical;
-    final String issueType = category.apiValue;
-    final bool isCustom = category == ComplaintCategory.other &&
-        customCategoryText != null &&
-        customCategoryText.trim().isNotEmpty;
+    final List<ComplaintCategory> effectiveCats =
+        categories.isNotEmpty ? categories : [category];
+    final List<String> effectiveDevices = deviceIds.isNotEmpty
+        ? deviceIds.map((d) => d.trim()).where((d) => d.isNotEmpty).toList()
+        : [deviceId.trim()];
 
-    final Map<String, dynamic> payload = {
-      'deviceId': deviceId.trim(),
-      'subject': subject.trim(),
-      'issueType': issueType,
-      'description': description.trim(),
-      'urgent': urgent,
-    };
-
-    // Strict check: If user selected anything OTHER THAN "Other" from the dropdown,
-    // 'customIssue' is NEVER included in the payload sent to the backend.
-    if (category == ComplaintCategory.other &&
-        customCategoryText != null &&
-        customCategoryText.trim().isNotEmpty) {
-      payload['customIssue'] = customCategoryText.trim();
-    } else {
-      payload.remove('customIssue');
-    }
+    final payload = _buildCreateTicketPayload(
+      deviceId: deviceId,
+      deviceIds: deviceIds,
+      category: category,
+      categories: categories,
+      customCategoryText: customCategoryText,
+      priority: priority,
+      subject: subject,
+      description: description,
+    );
 
     final body = jsonEncode(payload);
 
@@ -459,34 +562,7 @@ class ComplaintService {
     // If attachments were selected, upload each to S3 and post as a message
     if (files.isNotEmpty) {
       try {
-        final List<Map<String, dynamic>> uploaded = [];
-        for (final file in files) {
-          final meta = await uploadAttachment(
-            ticketId: ticketId,
-            filename: file.filename,
-            contentType: file.contentType,
-            bytes: file.bytes,
-          );
-          uploaded.add({
-            'attachmentId': meta['attachmentId'],
-            'key': meta['key'],
-            'filename': meta['filename'],
-            'contentType': meta['contentType'],
-            if (meta['downloadUrl'] != null) 'downloadUrl': meta['downloadUrl'],
-            if (meta['url'] != null) 'url': meta['url'],
-            if (meta['maxBytes'] != null) 'maxBytes': meta['maxBytes'],
-          });
-        }
-
-        if (uploaded.isNotEmpty) {
-          debugPrint('[ComplaintService] Adding message with ${uploaded.length} attachments to ticket $ticketId');
-          await addMessage(
-            ticketId: ticketId,
-            message: 'Attached files from ticket creation',
-            attachments: uploaded,
-          );
-          debugPrint('[ComplaintService] Attachments successfully posted to ticket $ticketId');
-        }
+        await _uploadAndAttachFiles(ticketId: ticketId, files: files);
       } catch (e, stack) {
         log('❌ ATTACHMENT UPLOAD/POST FAILED: $e\n$stack');
         throw Exception('Ticket #$ticketId was created, but uploading photo to S3 failed:\n$e');
@@ -501,11 +577,13 @@ class ComplaintService {
       ticketId: ticketId,
       userEmail: userEmail,
       userName: userName,
-      deviceId: deviceId,
+      deviceId: effectiveDevices.join(', '),
+      deviceIds: effectiveDevices,
       deviceTopic: deviceTopic,
       location: location,
-      category: category,
-      isCustomCategory: isCustomCategory,
+      category: effectiveCats.first,
+      categories: effectiveCats,
+      isCustomCategory: isCustomCategory || effectiveCats.contains(ComplaintCategory.other),
       customCategoryText: customCategoryText,
       priority: priority,
       urgent: urgent,
@@ -515,6 +593,95 @@ class ComplaintService {
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     );
+  }
+
+  /// Batch create 1..25 tickets in one atomic request (POST /tickets).
+  /// Sends 1 consolidated confirmation email to user and support team.
+  Future<List<ComplaintTicket>> submitBatchComplaints({
+    required String userEmail,
+    required String userName,
+    required List<BatchTicketInput> items,
+  }) async {
+    if (items.isEmpty || items.length > 25) {
+      throw Exception('Batch submission requires between 1 and 25 tickets.');
+    }
+
+    final headers = await _getHeaders();
+    final uri = Uri.parse('$apiBaseUrl/tickets');
+
+    final ticketsPayload = items
+        .map((item) => _buildCreateTicketPayload(
+              deviceId: item.deviceId,
+              deviceIds: item.deviceIds,
+              category: item.category,
+              categories: item.categories,
+              customCategoryText: item.customCategoryText,
+              priority: item.priority,
+              subject: item.subject,
+              description: item.description,
+            ))
+        .toList();
+
+    final body = jsonEncode({'tickets': ticketsPayload});
+    debugPrint('[ComplaintService] POST $uri (batch ${items.length}) payload: $body');
+
+    final resp = await http
+        .post(uri, headers: headers, body: body)
+        .timeout(const Duration(seconds: 30));
+    debugPrint('[ComplaintService] POST $uri batch response (${resp.statusCode}): ${resp.body}');
+
+    if (resp.statusCode != 201) {
+      final err = _extractErrorMessage(resp);
+      throw Exception('Failed to create batch tickets: $err');
+    }
+
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final rawTickets = (data['tickets'] as List<dynamic>? ?? []);
+    final List<ComplaintTicket> created = [];
+
+    for (int i = 0; i < rawTickets.length; i++) {
+      final tMap = Map<String, dynamic>.from(rawTickets[i] as Map);
+      final ticketId = (tMap['ticketId'] ?? tMap['TicketId'] ?? '').toString();
+      final item = i < items.length ? items[i] : null;
+
+      if (item != null && item.files.isNotEmpty && ticketId.isNotEmpty) {
+        try {
+          await _uploadAndAttachFiles(ticketId: ticketId, files: item.files);
+        } catch (e, stack) {
+          log('❌ BATCH ATTACHMENT UPLOAD FAILED ($ticketId): $e\n$stack');
+          throw Exception('Tickets were created, but uploading attachment for #$ticketId failed:\n$e');
+        }
+      }
+
+      if (item != null) {
+        final effectiveCats = item.categories.isNotEmpty ? item.categories : [item.category];
+        final effectiveDevices = item.deviceIds.isNotEmpty
+            ? item.deviceIds
+            : [item.deviceId.trim()];
+        created.add(ComplaintTicket(
+          ticketId: ticketId,
+          userEmail: userEmail,
+          userName: userName,
+          deviceId: effectiveDevices.join(', '),
+          deviceIds: effectiveDevices,
+          category: effectiveCats.first,
+          categories: effectiveCats,
+          isCustomCategory: effectiveCats.contains(ComplaintCategory.other),
+          customCategoryText: item.customCategoryText,
+          priority: item.priority,
+          urgent: item.priority == ComplaintPriority.critical,
+          subject: item.subject,
+          description: item.description,
+          status: ComplaintStatus.open,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ));
+      } else {
+        created.add(ComplaintTicket.fromJson(tMap));
+      }
+    }
+
+    return created;
   }
 
   /// Fetch a single page of tickets (GET /tickets)

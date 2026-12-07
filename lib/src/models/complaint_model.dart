@@ -488,9 +488,11 @@ class ComplaintTicket {
   final String userEmail;
   final String userName;
   final String deviceId;
+  final List<String> deviceIds;
   final String? deviceTopic;
   final String? location;
   final ComplaintCategory category;
+  final List<ComplaintCategory> categories;
   final bool isCustomCategory;
   final String? customCategoryText;
   final ComplaintPriority priority;
@@ -513,9 +515,11 @@ class ComplaintTicket {
     required this.userEmail,
     required this.userName,
     required this.deviceId,
+    this.deviceIds = const [],
     this.deviceTopic,
     this.location,
     required this.category,
+    this.categories = const [],
     this.isCustomCategory = false,
     this.customCategoryText,
     required this.priority,
@@ -544,14 +548,40 @@ class ComplaintTicket {
     return category.label;
   }
 
+  /// All categories on this ticket (supports both legacy single-issue and new multi-issue tickets)
+  List<ComplaintCategory> get effectiveCategories =>
+      categories.isNotEmpty ? categories : [category];
+
+  /// All device IDs on this ticket (supports both legacy single-device and new multi-device tickets)
+  List<String> get effectiveDeviceIds {
+    if (deviceIds.isNotEmpty) return deviceIds;
+    return deviceId
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
+  /// Human-readable label for a specific category on this ticket
+  String labelForCategory(ComplaintCategory c) {
+    if (c == ComplaintCategory.other &&
+        customCategoryText != null &&
+        customCategoryText!.trim().isNotEmpty) {
+      return customCategoryText!.trim();
+    }
+    return c.label;
+  }
+
   Map<String, dynamic> toJson() => {
         'ticketId': ticketId,
         'userEmail': userEmail,
         'userName': userName,
         'deviceId': deviceId,
+        'deviceIds': effectiveDeviceIds,
         'deviceTopic': deviceTopic,
         'location': location,
         'category': category.name,
+        'categories': effectiveCategories.map((c) => c.apiValue).toList(),
         'isCustomCategory': isCustomCategory,
         'customCategoryText': customCategoryText,
         'priority': priority.name,
@@ -574,17 +604,47 @@ class ComplaintTicket {
     // Check both backend PascalCase keys (TicketId, DeviceId, etc.) and camelCase
     final rawTicketId = json['TicketId'] ?? json['ticketId'] ?? '';
     final rawEmail = json['Email'] ?? json['userEmail'] ?? '';
-    final rawDeviceId = json['DeviceId'] ?? json['deviceId'] ?? '';
+    final rawDeviceId = (json['DeviceId'] ?? json['deviceId'] ?? '').toString();
     final rawSubject = json['Subject'] ?? json['subject'] ?? '';
     final rawIssueType = json['IssueType'] ?? json['issueType'];
-    final rawCustomIssue = json['CustomIssue'] ?? json['customCategoryText'];
+    final rawCustomIssue = json['CustomIssue'] ?? json['customIssue'] ?? json['customCategoryText'];
     final rawUrgent = json['Urgent'] ?? json['urgent'] ?? false;
     final rawStatus = json['Status'] ?? json['status'];
     final rawCreatedAt = json['CreatedAt'] ?? json['createdAt'];
     final rawUpdatedAt = json['UpdatedAt'] ?? json['updatedAt'];
     final rawLastMessageAt = json['LastMessageAt'] ?? json['lastMessageAt'];
 
-    final category = ComplaintCategoryExtension.fromApi(rawIssueType);
+    // Parse IssueTypes array (or fallback to comma-separated IssueType)
+    final List<String> rawIssueTypeList = [];
+    final rawIssueTypesField = json['IssueTypes'] ?? json['issueTypes'];
+    if (rawIssueTypesField is List) {
+      rawIssueTypeList.addAll(
+        rawIssueTypesField.map((e) => e.toString().trim()).where((e) => e.isNotEmpty),
+      );
+    } else if (rawIssueType != null && rawIssueType.toString().trim().isNotEmpty) {
+      rawIssueTypeList.addAll(
+        rawIssueType.toString().split(',').map((e) => e.trim()).where((e) => e.isNotEmpty),
+      );
+    }
+    final List<ComplaintCategory> parsedCategories = rawIssueTypeList.isNotEmpty
+        ? rawIssueTypeList.map((v) => ComplaintCategoryExtension.fromApi(v)).toSet().toList()
+        : [ComplaintCategoryExtension.fromApi(rawIssueType?.toString())];
+    final category = parsedCategories.first;
+
+    // Parse DeviceIds array (or fallback to comma-separated DeviceId)
+    final List<String> parsedDeviceIds = [];
+    final rawDeviceIdsField = json['DeviceIds'] ?? json['deviceIds'];
+    if (rawDeviceIdsField is List) {
+      parsedDeviceIds.addAll(
+        rawDeviceIdsField.map((e) => e.toString().trim()).where((e) => e.isNotEmpty),
+      );
+    } else if (rawDeviceId.trim().isNotEmpty) {
+      parsedDeviceIds.addAll(
+        rawDeviceId.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty),
+      );
+    }
+    final String joinedDeviceId = parsedDeviceIds.isNotEmpty ? parsedDeviceIds.join(', ') : rawDeviceId;
+
     final status = ComplaintStatusExtension.fromApi(rawStatus);
     final urgent = rawUrgent is bool ? rawUrgent : (rawUrgent.toString().toLowerCase() == 'true');
     final priority = urgent ? ComplaintPriority.critical : ComplaintPriority.medium;
@@ -676,12 +736,14 @@ class ComplaintTicket {
       ticketId: rawTicketId,
       userEmail: rawEmail,
       userName: json['userName'] ?? rawEmail.split('@').first,
-      deviceId: rawDeviceId,
+      deviceId: joinedDeviceId,
+      deviceIds: parsedDeviceIds,
       deviceTopic: json['deviceTopic'],
       location: json['location'],
       category: category,
-      isCustomCategory: category == ComplaintCategory.other,
-      customCategoryText: rawCustomIssue,
+      categories: parsedCategories,
+      isCustomCategory: parsedCategories.contains(ComplaintCategory.other),
+      customCategoryText: rawCustomIssue?.toString(),
       priority: priority,
       urgent: urgent,
       subject: rawSubject,
