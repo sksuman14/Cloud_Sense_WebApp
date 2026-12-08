@@ -110,8 +110,12 @@ class DeviceMigrationService {
     if (cleanOld == cleanNew) {
       throw Exception('Old Device ID and New Device ID must be different.');
     }
-    if (!cleanTopic.endsWith(cleanOld)) {
-      throw Exception('The topic ("$cleanTopic") must end with "$cleanOld".');
+    final topicLast = cleanTopic.split('/').last.trim();
+    final oldSuffix = cleanOld.split('_').last.trim();
+    final topicMatches = cleanTopic.endsWith(cleanOld) ||
+        (topicLast.isNotEmpty && oldSuffix.isNotEmpty && topicLast == oldSuffix);
+    if (!topicMatches) {
+      throw Exception('The topic ("$cleanTopic") must end with "$cleanOld" or "$oldSuffix".');
     }
 
     final Map<String, dynamic> payload = {

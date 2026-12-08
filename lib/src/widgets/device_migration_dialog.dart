@@ -142,8 +142,12 @@ class _DeviceMigrationDialogState extends State<DeviceMigrationDialog> {
       setState(() => _errorMessage = 'Old Device ID and New Device ID must be different.');
       return false;
     }
-    if (!topic.endsWith(oldId)) {
-      setState(() => _errorMessage = 'Topic ("$topic") must end with "$oldId".');
+    final topicLast = topic.split('/').last.trim();
+    final oldSuffix = oldId.split('_').last.trim();
+    final topicMatches = topic.endsWith(oldId) ||
+        (topicLast.isNotEmpty && oldSuffix.isNotEmpty && topicLast == oldSuffix);
+    if (!topicMatches) {
+      setState(() => _errorMessage = 'Topic ("$topic") must end with "$oldId" or "$oldSuffix".');
       return false;
     }
     if (_includeHistory == null) {
