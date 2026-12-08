@@ -1,10 +1,15 @@
+import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:cloud_sense_webapp/src/models/complaint_model.dart';
 import 'package:cloud_sense_webapp/src/services/complaint_service.dart';
 import 'package:cloud_sense_webapp/src/services/complaint_notification_service.dart';
 import 'package:cloud_sense_webapp/src/utils/auth_utils.dart';
+import 'package:cloud_sense_webapp/src/utils/clipboard_image_helper.dart';
 import 'package:cloud_sense_webapp/src/widgets/complaints/complaint_attachments_widget.dart';
 import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
@@ -1204,8 +1209,129 @@ class _AdminTicketDetailDialogState extends State<_AdminTicketDetailDialog> {
   late ComplaintTicket _ticket;
   late ComplaintStatus _selectedStatus;
   final TextEditingController _replyController = TextEditingController();
+  final GlobalKey _dialogCaptureKey = GlobalKey();
   bool _isSaving = false;
   bool _isLoadingDetails = false;
+  bool _isCopyingImage = false;
+
+  Future<bool> _captureAndCopyDialogImage({bool showToast = true}) async {
+    if (_isCopyingImage) return false;
+    setState(() => _isCopyingImage = true);
+    try {
+      final boundary = _dialogCaptureKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+      if (boundary == null) return false;
+
+      final ui.Image image = await boundary.toImage(pixelRatio: 2.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) return false;
+
+      final pngBytes = byteData.buffer.asUint8List();
+      final copied = await copyPngBytesToClipboard(pngBytes);
+
+      if (copied) {
+        if (showToast && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              backgroundColor: Color(0xFF10B981),
+              behavior: SnackBarBehavior.floating,
+              content: Text('Ticket image copied to clipboard! Paste anywhere (Ctrl+V).'),
+            ),
+          );
+        }
+        return true;
+      }
+
+      if (showToast) {
+        await Share.shareXFiles(
+          [
+            XFile.fromData(
+              pngBytes,
+              mimeType: 'image/png',
+              name: '${_ticket.ticketId}.png',
+            ),
+          ],
+          text: _buildShareMessage(),
+        );
+      }
+      return false;
+    } catch (e) {
+      if (showToast && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFEF4444),
+            content: Text('Could not copy image: $e'),
+          ),
+        );
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _isCopyingImage = false);
+    }
+  }
+
+  String _buildShareMessage() {
+    final devices = _ticket.effectiveDeviceIds.join(', ');
+    final topics = _ticket.effectiveDeviceIdTopics.join(', ');
+    final issues = _ticket.effectiveCategories
+        .map((c) => _ticket.labelForCategory(c))
+        .join(', ');
+    final buf = StringBuffer()
+      ..writeln('CloudSense Support Ticket: ${_ticket.ticketId}')
+      ..writeln('Status: ${_ticket.status.label} | Priority: ${_ticket.priority.label}')
+      ..writeln('Subject: ${_ticket.subject}')
+      ..writeln('Customer: ${_ticket.userName} (${_ticket.userEmail})')
+      ..writeln('Device(s): ${devices.isNotEmpty ? devices : '-'}');
+    if (topics.isNotEmpty) {
+      buf.writeln('Device Topic(s): $topics');
+    }
+    buf.writeln('Issue(s): $issues');
+    if (_ticket.description.trim().isNotEmpty) {
+      buf.writeln('\nDescription:\n${_ticket.description.trim()}');
+    }
+    if (_ticket.adminResponses.isNotEmpty) {
+      buf.writeln('\nLatest Conversation:');
+      for (final r in _ticket.adminResponses.take(5)) {
+        final ts = DateFormat('dd MMM yyyy, hh:mm a').format(r.timestamp.toLocal());
+        buf.writeln('- ${r.responderName} ($ts): ${r.message}');
+      }
+    }
+    return buf.toString().trim();
+  }
+
+  Future<void> _shareViaWhatsApp() async {
+    await _captureAndCopyDialogImage(showToast: false);
+    final text = _buildShareMessage();
+    final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}');
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open WhatsApp.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _shareViaGmail() async {
+    await _captureAndCopyDialogImage(showToast: false);
+    final subject = '[${_ticket.ticketId}] ${_ticket.subject}';
+    final body = _buildShareMessage();
+    final uri = kIsWeb
+        ? Uri.parse(
+            'https://mail.google.com/mail/?view=cm&fs=1&su=${Uri.encodeComponent(subject)}&body=${Uri.encodeComponent(body)}',
+          )
+        : Uri(
+            scheme: 'mailto',
+            queryParameters: {'subject': subject, 'body': body},
+          );
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open Gmail.')),
+        );
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -1315,8 +1441,10 @@ class _AdminTicketDetailDialogState extends State<_AdminTicketDetailDialog> {
           maxWidth: 620,
           maxHeight: MediaQuery.of(context).size.height * 0.90,
         ),
-        child: Container(
-          decoration: BoxDecoration(
+        child: RepaintBoundary(
+          key: _dialogCaptureKey,
+          child: Container(
+            decoration: BoxDecoration(
             color: bgColor,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: borderColor, width: 1.2),
@@ -1716,44 +1844,129 @@ class _AdminTicketDetailDialogState extends State<_AdminTicketDetailDialog> {
                     color: cardBg,
                     border: Border(top: BorderSide(color: borderColor)),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      TextButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: Text(
-                          'Cancel',
-                          style: TextStyle(
-                            color: isDark ? Colors.white60 : Colors.black54,
-                            fontSize: 13,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _isCopyingImage
+                                ? null
+                                : () => _captureAndCopyDialogImage(),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF38BDF8),
+                              side: BorderSide(
+                                color: const Color(0xFF38BDF8).withOpacity(0.5),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            icon: _isCopyingImage
+                                ? const SizedBox(
+                                    width: 13,
+                                    height: 13,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.copy_all_rounded, size: 15),
+                            label: Text(
+                              _isCopyingImage ? 'Copying...' : 'Copy Image',
+                              style: const TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
                           ),
-                        ),
+                          OutlinedButton.icon(
+                            onPressed: _shareViaWhatsApp,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF25D366),
+                              side: BorderSide(
+                                color: const Color(0xFF25D366).withOpacity(0.5),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            icon: const Icon(Icons.chat_rounded, size: 15),
+                            label: const Text(
+                              'WhatsApp',
+                              style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _shareViaGmail,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFEA4335),
+                              side: BorderSide(
+                                color: const Color(0xFFEA4335).withOpacity(0.5),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            icon: const Icon(Icons.mail_outline_rounded, size: 15),
+                            label: const Text(
+                              'Gmail',
+                              style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      ElevatedButton.icon(
-                        onPressed: _isSaving ? null : _handleSave,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0284C7),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: Text(
+                              'Cancel',
+                              style: TextStyle(
+                                color: isDark ? Colors.white60 : Colors.black54,
+                                fontSize: 13,
+                              ),
+                            ),
                           ),
-                        ),
-                        icon: _isSaving
-                            ? const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.check_rounded, size: 15),
-                        label: const Text(
-                          'Save & Update',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                        ),
+                          const SizedBox(width: 10),
+                          ElevatedButton.icon(
+                            onPressed: _isSaving ? null : _handleSave,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0284C7),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 18, vertical: 10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            icon: _isSaving
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.check_rounded, size: 15),
+                            label: const Text(
+                              'Save & Update',
+                              style: TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -1761,6 +1974,7 @@ class _AdminTicketDetailDialogState extends State<_AdminTicketDetailDialog> {
               ],
             ),
           ),
+        ),
         ),
       ),
     );
