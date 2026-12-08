@@ -44,8 +44,6 @@ class _DeviceMigrationDialogState extends State<DeviceMigrationDialog> {
   late final TextEditingController _oldIdController;
   late final TextEditingController _newIdController;
   late final TextEditingController _topicController;
-  late final TextEditingController _newTopicController;
-  bool _newTopicManuallyEdited = false;
 
   bool? _includeHistory; // Required Yes/No choice
   String? _mode; // 'full' or 'partial'
@@ -74,20 +72,6 @@ class _DeviceMigrationDialogState extends State<DeviceMigrationDialog> {
     _oldIdController = TextEditingController(text: inferredOld);
     _newIdController = TextEditingController(text: (widget.initialNewDeviceId ?? '').trim());
     _topicController = TextEditingController(text: cleanTopic);
-    _newTopicController = TextEditingController(
-      text: _newIdController.text.trim().isNotEmpty
-          ? DeviceMigrationService.deriveNewTopic(cleanTopic, _newIdController.text.trim())
-          : '',
-    );
-  }
-
-  void _syncNewTopic() {
-    if (_newTopicManuallyEdited) return;
-    final newId = _newIdController.text.trim();
-    final topic = _topicController.text.trim();
-    _newTopicController.text = newId.isNotEmpty && topic.isNotEmpty
-        ? DeviceMigrationService.deriveNewTopic(topic, newId)
-        : '';
   }
 
   @override
@@ -96,7 +80,6 @@ class _DeviceMigrationDialogState extends State<DeviceMigrationDialog> {
     _oldIdController.dispose();
     _newIdController.dispose();
     _topicController.dispose();
-    _newTopicController.dispose();
     super.dispose();
   }
 
@@ -204,7 +187,6 @@ class _DeviceMigrationDialogState extends State<DeviceMigrationDialog> {
         oldDeviceId: _oldIdController.text.trim(),
         newDeviceId: _newIdController.text.trim(),
         topic: _topicController.text.trim(),
-        newTopic: _newTopicController.text.trim(),
         includeHistory: _includeHistory!,
         mode: _includeHistory == true ? _mode : null,
         startdate: (_includeHistory == true && _mode == 'partial' && _startDateTime != null)
@@ -368,11 +350,10 @@ class _DeviceMigrationDialogState extends State<DeviceMigrationDialog> {
           const SizedBox(height: 12),
           TextFormField(
             controller: _newIdController,
-            onChanged: (_) => setState(_syncNewTopic),
             style: TextStyle(color: textStrong, fontSize: 13),
             decoration: InputDecoration(
               labelText: 'New Device ID *',
-              hintText: 'e.g. 617 or WS_1000',
+              hintText: 'e.g. 617 or AWS_144',
               labelStyle: TextStyle(color: textSubtle, fontSize: 12),
               prefixIcon: const Icon(Icons.sensors_rounded, size: 18),
               filled: true,
@@ -384,11 +365,10 @@ class _DeviceMigrationDialogState extends State<DeviceMigrationDialog> {
           const SizedBox(height: 12),
           TextFormField(
             controller: _topicController,
-            onChanged: (_) => setState(_syncNewTopic),
             style: TextStyle(color: textStrong, fontSize: 13, fontFamily: 'monospace'),
             decoration: InputDecoration(
               labelText: 'Complete Topic * (must end with Old Device ID)',
-              hintText: 'e.g. WS/Kerala/13',
+              hintText: 'e.g. WS/Annam_0426/616',
               labelStyle: TextStyle(color: textSubtle, fontSize: 12),
               prefixIcon: const Icon(Icons.topic_outlined, size: 18),
               filled: true,
@@ -396,22 +376,6 @@ class _DeviceMigrationDialogState extends State<DeviceMigrationDialog> {
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
             ),
             validator: (v) => (v == null || v.trim().isEmpty) ? 'Topic is required' : null,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _newTopicController,
-            onChanged: (_) => _newTopicManuallyEdited = true,
-            style: TextStyle(color: textStrong, fontSize: 13, fontFamily: 'monospace'),
-            decoration: InputDecoration(
-              labelText: 'New Topic *',
-              hintText: 'e.g. WS/Kerala/1000',
-              labelStyle: TextStyle(color: textSubtle, fontSize: 12),
-              prefixIcon: const Icon(Icons.drive_file_rename_outline_rounded, size: 18),
-              filled: true,
-              fillColor: fillColor,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            validator: (v) => (v == null || v.trim().isEmpty) ? 'New Topic is required' : null,
           ),
           const SizedBox(height: 16),
 
@@ -589,8 +553,6 @@ class _DeviceMigrationDialogState extends State<DeviceMigrationDialog> {
               _summaryRow('New Device ID', _newIdController.text.trim(), textSubtle, textStrong),
               const SizedBox(height: 6),
               _summaryRow('Topic', _topicController.text.trim(), textSubtle, textStrong),
-              const SizedBox(height: 6),
-              _summaryRow('New Topic', _newTopicController.text.trim(), textSubtle, textStrong),
               const SizedBox(height: 6),
               _summaryRow('Include History', historyLabel, textSubtle, textStrong),
             ],

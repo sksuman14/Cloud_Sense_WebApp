@@ -88,26 +88,11 @@ class DeviceMigrationService {
   static const String baseUrl =
       'https://ypcjreunu9.execute-api.us-east-1.amazonaws.com';
 
-  static String deriveNewTopic(String topic, String newDeviceId) {
-    final cleanTopic = topic.contains('#')
-        ? topic.split('#').last.trim()
-        : topic.trim();
-    final cleanNew = newDeviceId.trim();
-    if (cleanTopic.isEmpty || cleanNew.isEmpty) return cleanTopic;
-    final newSuffix = cleanNew.contains('_') ? cleanNew.split('_').last.trim() : cleanNew;
-    final lastSlash = cleanTopic.lastIndexOf('/');
-    if (lastSlash != -1) {
-      return '${cleanTopic.substring(0, lastSlash + 1)}$newSuffix';
-    }
-    return newSuffix;
-  }
-
   /// Submits a new Device ID copy request via `POST /device-migration`.
   static Future<DeviceMigrationJob> submitMigration({
     required String oldDeviceId,
     required String newDeviceId,
     required String topic,
-    String? newTopic,
     required bool includeHistory,
     String? mode, // 'full' or 'partial' (only when includeHistory == true)
     String? startdate, // only when mode == 'partial'
@@ -133,15 +118,10 @@ class DeviceMigrationService {
       throw Exception('The topic ("$cleanTopic") must end with "$cleanOld" or "$oldSuffix".');
     }
 
-    final resolvedNewTopic = (newTopic != null && newTopic.trim().isNotEmpty)
-        ? (newTopic.contains('#') ? newTopic.split('#').last.trim() : newTopic.trim())
-        : deriveNewTopic(cleanTopic, cleanNew);
-
     final Map<String, dynamic> payload = {
       'oldDeviceId': cleanOld,
       'newDeviceId': cleanNew,
       'topic': cleanTopic,
-      'newTopic': resolvedNewTopic,
       'includeHistory': includeHistory,
     };
 
