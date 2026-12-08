@@ -12,6 +12,7 @@ import 'package:cloud_sense_webapp/src/models/complaint_model.dart';
 import 'package:cloud_sense_webapp/src/services/complaint_service.dart';
 import 'package:cloud_sense_webapp/src/utils/file_download_helper.dart';
 import 'package:cloud_sense_webapp/src/utils/prefix_mapping.dart';
+import 'package:cloud_sense_webapp/src/widgets/device_migration_dialog.dart';
 import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 class MasterMaintenanceSheetPage extends StatefulWidget {
@@ -613,6 +614,20 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
           ],
         ),
       ),
+    );
+  }
+
+  void _openDeviceMigrationForSensor(Map<String, dynamic> s) {
+    final sensorId = (s['Sensor ID'] ?? '').toString().trim();
+    final cleanTopic = sensorId.contains('#') ? sensorId.split('#').last : '';
+    final currentDeviceId = (s['Current DeviceId'] ?? '').toString().trim();
+    final oldId = currentDeviceId.isNotEmpty
+        ? currentDeviceId
+        : (sensorId.contains('#') ? sensorId.split('#').first : sensorId);
+    DeviceMigrationDialog.show(
+      context,
+      initialOldDeviceId: oldId,
+      initialTopic: cleanTopic,
     );
   }
 
@@ -2473,42 +2488,54 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                     const Divider(height: 16),
 
                     // Actions Footer
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                            icon: const Icon(Icons.event_available_rounded, size: 14),
+                            label: const Text('Deploy Date', style: TextStyle(fontSize: 11)),
+                            onPressed: () => _showDeploymentDateDialog(s),
                           ),
-                          icon: const Icon(Icons.event_available_rounded, size: 14),
-                          label: const Text('Deploy Date', style: TextStyle(fontSize: 11)),
-                          onPressed: () => _showDeploymentDateDialog(s),
-                        ),
-                        const SizedBox(width: 6),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                            icon: const Icon(Icons.swap_horiz_rounded, size: 14),
+                            label: const Text('Copy ID', style: TextStyle(fontSize: 11)),
+                            onPressed: () => _openDeviceMigrationForSensor(s),
                           ),
-                          icon: const Icon(Icons.history_rounded, size: 14),
-                          label: const Text('History', style: TextStyle(fontSize: 11)),
-                          onPressed: () => _openHistoryDialog(sensorId: sensorId),
-                        ),
-                        const SizedBox(width: 6),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0284C7),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            elevation: 0,
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                            icon: const Icon(Icons.history_rounded, size: 14),
+                            label: const Text('History', style: TextStyle(fontSize: 11)),
+                            onPressed: () => _openHistoryDialog(sensorId: sensorId),
                           ),
-                          icon: const Icon(Icons.build_circle_outlined, size: 14),
-                          label: const Text('Update', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                          onPressed: () => _openUpdateDialog(s),
-                        ),
-                      ],
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0284C7),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              elevation: 0,
+                            ),
+                            icon: const Icon(Icons.build_circle_outlined, size: 14),
+                            label: const Text('Update', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                            onPressed: () => _openUpdateDialog(s),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -2950,6 +2977,11 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                                 onPressed: () => _openUpdateDialog(s),
                               ),
                               const SizedBox(width: 4),
+                              IconButton(
+                                icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                                tooltip: 'Copy / Migrate Device ID History',
+                                onPressed: () => _openDeviceMigrationForSensor(s),
+                              ),
                               IconButton(
                                 icon: const Icon(Icons.history_rounded, size: 16),
                                 tooltip: 'History',
