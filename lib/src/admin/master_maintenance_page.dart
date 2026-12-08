@@ -617,20 +617,6 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
     );
   }
 
-  void _openDeviceMigrationForSensor(Map<String, dynamic> s) {
-    final sensorId = (s['Sensor ID'] ?? '').toString().trim();
-    final cleanTopic = sensorId.contains('#') ? sensorId.split('#').last : '';
-    final currentDeviceId = (s['Current DeviceId'] ?? '').toString().trim();
-    final oldId = currentDeviceId.isNotEmpty
-        ? currentDeviceId
-        : (sensorId.contains('#') ? sensorId.split('#').first : sensorId);
-    DeviceMigrationDialog.show(
-      context,
-      initialOldDeviceId: oldId,
-      initialTopic: cleanTopic,
-    );
-  }
-
   void _openHistoryDialog({String? sensorId}) {
     final Map<String, String> hardwareChangeBySensor = {};
     for (final s in _allSensors) {
@@ -2509,15 +2495,6 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                             ),
-                            icon: const Icon(Icons.swap_horiz_rounded, size: 14),
-                            label: const Text('Copy ID', style: TextStyle(fontSize: 11)),
-                            onPressed: () => _openDeviceMigrationForSensor(s),
-                          ),
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
                             icon: const Icon(Icons.history_rounded, size: 14),
                             label: const Text('History', style: TextStyle(fontSize: 11)),
                             onPressed: () => _openHistoryDialog(sensorId: sensorId),
@@ -2978,11 +2955,6 @@ class _MasterMaintenanceSheetPageState extends State<MasterMaintenanceSheetPage>
                               ),
                               const SizedBox(width: 4),
                               IconButton(
-                                icon: const Icon(Icons.swap_horiz_rounded, size: 16),
-                                tooltip: 'Copy / Migrate Device ID History',
-                                onPressed: () => _openDeviceMigrationForSensor(s),
-                              ),
-                              IconButton(
                                 icon: const Icon(Icons.history_rounded, size: 16),
                                 tooltip: 'History',
                                 onPressed: () => _openHistoryDialog(sensorId: sensorId),
@@ -3230,6 +3202,26 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
       );
     } finally {
       if (mounted) setState(() => _isUpdatingDate = false);
+    }
+  }
+
+  Future<void> _openDeviceMigrationDialog() async {
+    final sensorId = (widget.sensor['Sensor ID'] ?? '').toString().trim();
+    final cleanTopic = sensorId.contains('#') ? sensorId.split('#').last : '';
+    final currentDeviceId = (widget.sensor['Current DeviceId'] ?? '').toString().trim();
+    final oldId = currentDeviceId.isNotEmpty
+        ? currentDeviceId
+        : (sensorId.contains('#') ? sensorId.split('#').first : sensorId);
+    final migratedNewId = await DeviceMigrationDialog.show(
+      context,
+      initialOldDeviceId: oldId,
+      initialNewDeviceId: _newDeviceIdController.text.trim(),
+      initialTopic: cleanTopic,
+    );
+    if (migratedNewId != null && migratedNewId.trim().isNotEmpty && mounted) {
+      setState(() {
+        _newDeviceIdController.text = migratedNewId.trim();
+      });
     }
   }
 
@@ -3824,20 +3816,32 @@ class _UpdateMaintenanceDialogState extends State<_UpdateMaintenanceDialog> with
                   const SizedBox(width: 8),
                   Expanded(
                     flex: 2,
-                    child: TextField(
-                      controller: _newDeviceIdController,
-                      onChanged: (_) => setState(() {}),
-                      style: TextStyle(color: textStrong, fontSize: 12.5),
-                      decoration: InputDecoration(
-                        labelText: 'New Device ID',
-                        hintText: 'e.g. 28',
-                        hintStyle: TextStyle(color: textSubtle.withOpacity(0.7), fontSize: 11.5),
-                        labelStyle: TextStyle(color: textSubtle, fontSize: 11.5),
-                        prefixIcon: const Icon(Icons.swap_horiz_rounded, size: 17),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                        filled: true,
-                        fillColor: isDark ? const Color(0xFF0F1722) : const Color(0xFFF8FAFC),
+                    child: InkWell(
+                      onTap: _openDeviceMigrationDialog,
+                      borderRadius: BorderRadius.circular(8),
+                      child: InputDecorator(
+                        decoration: InputDecoration(
+                          labelText: 'New Device ID (Optional)',
+                          labelStyle: TextStyle(color: textSubtle, fontSize: 11.5),
+                          prefixIcon: const Icon(Icons.swap_horiz_rounded, size: 17),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                          filled: true,
+                          fillColor: isDark ? const Color(0xFF0F1722) : const Color(0xFFF8FAFC),
+                        ),
+                        child: Text(
+                          _newDeviceIdController.text.trim().isEmpty
+                              ? 'Tap to migrate...'
+                              : _newDeviceIdController.text.trim(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _newDeviceIdController.text.trim().isEmpty
+                                ? textSubtle.withOpacity(0.7)
+                                : textStrong,
+                            fontSize: 12,
+                          ),
+                        ),
                       ),
                     ),
                   ),

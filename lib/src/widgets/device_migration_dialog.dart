@@ -17,13 +17,13 @@ class DeviceMigrationDialog extends StatefulWidget {
     this.initialTopic,
   });
 
-  static Future<void> show(
+  static Future<String?> show(
     BuildContext context, {
     String? initialOldDeviceId,
     String? initialNewDeviceId,
     String? initialTopic,
   }) {
-    return showDialog<void>(
+    return showDialog<String?>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => DeviceMigrationDialog(
@@ -708,7 +708,10 @@ class _DeviceMigrationDialogState extends State<DeviceMigrationDialog> {
               backgroundColor: const Color(0xFF0284C7),
               foregroundColor: Colors.white,
             ),
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(
+              context,
+              job.newDeviceId ?? _newIdController.text.trim(),
+            ),
             child: Text(job.isTerminal ? 'Close' : 'Close (Runs in Background)'),
           ),
         ),
