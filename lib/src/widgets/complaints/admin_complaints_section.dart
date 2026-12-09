@@ -61,11 +61,16 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
         if (diag['hasToken'] != true) {
           adminWarning =
               'No active Cognito session found. Please sign out and sign in again.';
-        } else if (diag['isAdminInCognito'] != true) {
+        } else {
           final email = diag['email'] ?? 'unknown';
           final groups = (diag['groups'] as List?)?.join(', ') ?? 'none';
-          adminWarning =
-              'Signed in as $email (groups: ${groups.isEmpty ? "none" : groups}). Backend requires the Cognito "Admin" group to view all tickets.';
+          if (diag['isAdminInCognito'] != true) {
+            adminWarning =
+                'Signed in as $email (groups: ${groups.isEmpty ? "none" : groups}). Backend requires the Cognito "Admin" group to view all tickets.';
+          } else {
+            adminWarning =
+                'No tickets returned for $email (groups: ${groups.isEmpty ? "none" : groups}).';
+          }
         }
       }
 

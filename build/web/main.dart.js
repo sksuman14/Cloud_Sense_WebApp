@@ -132943,13 +132943,14 @@ case 8:s=10
 return A.e(h.Hq(),$async$x3)
 case 10:m=b
 if(!J.i(J.h(m,"hasToken"),!0))i.a="No active Cognito session found. Please sign out and sign in again."
-else if(!J.i(J.h(m,"isAdminInCognito"),!0)){g=J.h(m,"email")
+else{g=J.h(m,"email")
 l=g==null?"unknown":g
 h=t.kc.a(J.h(m,"groups"))
 f=h==null?null:J.wa(h,", ")
 k=f==null?"none":f
-h=A.f(l)
-i.a="Signed in as "+h+" (groups: "+A.f(J.aq(k)===0?"none":k)+'). Backend requires the Cognito "Admin" group to view all tickets.'}case 9:if(o.c!=null){o.q(new A.bHq(i,o,n))
+if(!J.i(J.h(m,"isAdminInCognito"),!0)){h=A.f(l)
+i.a="Signed in as "+h+" (groups: "+A.f(J.aq(k)===0?"none":k)+'). Backend requires the Cognito "Admin" group to view all tickets.'}else{h=A.f(l)
+i.a="No tickets returned for "+h+" (groups: "+A.f(J.aq(k)===0?"none":k)+")."}}case 9:if(o.c!=null){o.q(new A.bHq(i,o,n))
 i=t.a
 A.e3(J.ca(n,new A.bHr(o),t.v7),!1,i).c3(new A.bHs(o),i)}q=1
 s=5
