@@ -212,9 +212,13 @@ class AdminNotificationService extends ChangeNotifier {
   AdminNotificationSummary get summary => _summary;
   List<AdminNotificationItem> get notifications => List.unmodifiable(_notifications);
 
-  Future<String?> _getIdToken() async {
+  Future<String?> _getIdToken({bool forceRefresh = false}) async {
     try {
-      final session = await Amplify.Auth.fetchAuthSession();
+      final session = await Amplify.Auth.fetchAuthSession(
+        options: forceRefresh
+            ? const FetchAuthSessionOptions(forceRefresh: true)
+            : null,
+      );
       if (session is CognitoAuthSession) {
         final raw = session.userPoolTokensResult.value.idToken.raw;
         if (raw.isNotEmpty) return raw;
@@ -225,14 +229,7 @@ class AdminNotificationService extends ChangeNotifier {
     return null;
   }
 
-  /// Checks Cognito ID Token `cognito:groups` claim for `"Admin"`.
-  Future<bool> checkCognitoAdminGroup() async {
-    final token = await _getIdToken();
-    if (token == null || token.isEmpty) {
-      _setAdminState(false);
-      return false;
-    }
-
+  bool _hasAdminGroupClaim(String token) {
     try {
       final parts = token.split('.');
       if (parts.length >= 2) {
@@ -246,15 +243,36 @@ class AdminNotificationService extends ChangeNotifier {
         } else if (rawGroups is String) {
           groups = rawGroups.split(',').map((g) => g.trim()).toList();
         }
-        final isAdmin = groups.contains('Admin');
-        _setAdminState(isAdmin);
-        return isAdmin;
+        return groups.contains('Admin');
       }
     } catch (e) {
       if (kDebugMode) debugPrint('[AdminNotifications] JWT decode error: $e');
     }
-    _setAdminState(false);
     return false;
+  }
+
+  /// Checks Cognito ID Token `cognito:groups` claim for `"Admin"`.
+  /// If not found in the cached token, forces a session refresh once so newly
+  /// assigned group memberships (or mobile cached tokens) are picked up.
+  Future<bool> checkCognitoAdminGroup() async {
+    String? token = await _getIdToken();
+    if (token == null || token.isEmpty) {
+      token = await _getIdToken(forceRefresh: true);
+    }
+    if (token == null || token.isEmpty) {
+      _setAdminState(false);
+      return false;
+    }
+
+    bool isAdmin = _hasAdminGroupClaim(token);
+    if (!isAdmin) {
+      final refreshed = await _getIdToken(forceRefresh: true);
+      if (refreshed != null && refreshed.isNotEmpty) {
+        isAdmin = _hasAdminGroupClaim(refreshed);
+      }
+    }
+    _setAdminState(isAdmin);
+    return isAdmin;
   }
 
   void _setAdminState(bool value) {

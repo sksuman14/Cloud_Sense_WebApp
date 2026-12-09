@@ -128,9 +128,13 @@ class ComplaintService {
   static String? s3BucketOrigin;
 
   /// Helper to get the Cognito ID Token from active Amplify Auth session
-  Future<String?> getIdToken() async {
+  Future<String?> getIdToken({bool forceRefresh = false}) async {
     try {
-      final session = await Amplify.Auth.fetchAuthSession();
+      final session = await Amplify.Auth.fetchAuthSession(
+        options: forceRefresh
+            ? const FetchAuthSessionOptions(forceRefresh: true)
+            : null,
+      );
       if (session is CognitoAuthSession) {
         final tokensResult = session.userPoolTokensResult;
         return tokensResult.value.idToken.raw;
@@ -817,6 +821,14 @@ class ComplaintService {
     lastDebugInfo = '--- Fetching Tickets ---';
 
     // Step 1: Call GET /tickets directly with NO status parameter
+    // (First ensure Cognito session is fresh if cached token lacks Admin group)
+    try {
+      final diag = await getCognitoDiagnostics();
+      if (diag['isAdminInCognito'] != true) {
+        await getIdToken(forceRefresh: true);
+      }
+    } catch (_) {}
+
     try {
       final baseList =
           await _fetchAccumulatedTickets(status: null, maxPages: maxPages);

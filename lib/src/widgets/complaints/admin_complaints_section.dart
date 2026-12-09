@@ -37,6 +37,7 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
   String _statusFilter = 'All';
   String _searchQuery = '';
   String? _loadError;
+  String? _cognitoAdminWarning;
 
   @override
   void initState() {
@@ -48,15 +49,30 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
     setState(() {
       _isLoading = true;
       _loadError = null;
+      _cognitoAdminWarning = null;
     });
 
     try {
       await ComplaintNotificationService().init();
       final list = await _complaintService.getAllComplaints();
+      String? adminWarning;
+      if (list.isEmpty) {
+        final diag = await _complaintService.getCognitoDiagnostics();
+        if (diag['hasToken'] != true) {
+          adminWarning =
+              'No active Cognito session found. Please sign out and sign in again.';
+        } else if (diag['isAdminInCognito'] != true) {
+          final email = diag['email'] ?? 'unknown';
+          final groups = (diag['groups'] as List?)?.join(', ') ?? 'none';
+          adminWarning =
+              'Signed in as $email (groups: ${groups.isEmpty ? "none" : groups}). Backend requires the Cognito "Admin" group to view all tickets.';
+        }
+      }
 
       if (mounted) {
         setState(() {
           _allTickets = list;
+          _cognitoAdminWarning = adminWarning;
           _isLoading = false;
         });
 
@@ -1170,11 +1186,14 @@ class _AdminComplaintsSectionState extends State<AdminComplaintsSection> {
                 size: 42, color: isDark ? Colors.white24 : Colors.black26),
             const SizedBox(height: 10),
             Text(
-              'No complaints match the selected filter',
+              _cognitoAdminWarning ?? 'No complaints match the selected filter',
+              textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: _cognitoAdminWarning != null ? 13 : 14,
                 fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white60 : Colors.black54,
+                color: _cognitoAdminWarning != null
+                    ? const Color(0xFFF59E0B)
+                    : (isDark ? Colors.white60 : Colors.black54),
               ),
             ),
           ],
