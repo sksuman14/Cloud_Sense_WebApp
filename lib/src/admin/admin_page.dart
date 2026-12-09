@@ -12,6 +12,9 @@ import 'package:cloud_sense_webapp/src/views/devices/qr_scan_add_device.dart';
 import 'package:cloud_sense_webapp/src/widgets/device_action_button.dart';
 import 'package:cloud_sense_webapp/src/services/complaint_notification_service.dart';
 import 'package:cloud_sense_webapp/src/widgets/admin_notification_bell.dart';
+import 'package:cloud_sense_webapp/src/widgets/admin/admin_brand_states_card.dart';
+import 'package:cloud_sense_webapp/src/widgets/admin/admin_dashboard_cards.dart';
+import 'package:cloud_sense_webapp/src/widgets/admin/admin_parameters_card.dart';
 import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
 
 import 'package:flutter/foundation.dart';
@@ -965,7 +968,7 @@ int devicesToShow = 12;
         ],
       );
 
-      return _SectionCard(
+      return AdminSectionCard(
         key: _alertsSectionKey,
         title: "Device Alerts (Current)",
         cardColor: cardColor,
@@ -3358,7 +3361,7 @@ int devicesToShow = 12;
                     final isMobile = constraints.maxWidth <= 600;
 
                     final brandCards = <Widget>[
-                      _StatCard(
+                      AdminStatCard(
                         onTap: () {
                           setState(() {
                             selectedBrand = "All";
@@ -3376,7 +3379,7 @@ int devicesToShow = 12;
                         subtle: subtle,
                         isSelected: selectedBrand == "All",
                       ),
-                      _StatCard(
+                      AdminStatCard(
                         onTap: () {
                           setState(() {
                             selectedBrand = "ANNAM";
@@ -3394,7 +3397,7 @@ int devicesToShow = 12;
                         subtle: subtle,
                         isSelected: selectedBrand == "ANNAM",
                       ),
-                      _StatCard(
+                      AdminStatCard(
                         onTap: () {
                           setState(() {
                             selectedBrand = "Partnership";
@@ -3412,7 +3415,7 @@ int devicesToShow = 12;
                         subtle: subtle,
                         isSelected: selectedBrand == "Partnership",
                       ),
-                      _StatCard(
+                      AdminStatCard(
                         onTap: () {
                           setState(() {
                             selectedBrand = "Testing";
@@ -3463,7 +3466,7 @@ int devicesToShow = 12;
                                   childAspectRatio:
                                       1.0, // Taller cards for list of states
                                   children: [
-                                    _BrandStatesCard(
+                                    AdminBrandStatesCard(
                                       title: 'ANNAM – States',
                                       iconBg: Colors.teal,
                                       icon: Icons.sensors,
@@ -3472,7 +3475,7 @@ int devicesToShow = 12;
                                       subtle: subtle,
                                       stateCounts: annamStateCounts,
                                     ),
-                                    _BrandStatesCard(
+                                    AdminBrandStatesCard(
                                       title: 'Partnership – States',
                                       iconBg: Colors.blue,
                                       icon: Icons.handshake_outlined,
@@ -3481,7 +3484,7 @@ int devicesToShow = 12;
                                       subtle: subtle,
                                       stateCounts: partnershipStateCounts,
                                     ),
-                                    _BrandStatesCard(
+                                    AdminBrandStatesCard(
                                       title: 'Testing – States',
                                       iconBg: Colors.orange,
                                       icon: Icons.science_outlined,
@@ -3490,7 +3493,7 @@ int devicesToShow = 12;
                                       subtle: subtle,
                                       stateCounts: annamTestingStateCounts,
                                     ),
-                                    _ParametersCard(
+                                    AdminParametersCard(
                                       cardColor: card,
                                       strong: strong,
                                       subtle: subtle,
@@ -3501,7 +3504,7 @@ int devicesToShow = 12;
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Expanded(
-                                      child: _BrandStatesCard(
+                                      child: AdminBrandStatesCard(
                                         title: 'ANNAM – States',
                                         iconBg: Colors.teal,
                                         icon: Icons.sensors,
@@ -3513,7 +3516,7 @@ int devicesToShow = 12;
                                     ),
                                     const SizedBox(width: 10),
                                     Expanded(
-                                      child: _BrandStatesCard(
+                                      child: AdminBrandStatesCard(
                                         title: 'Partnership – States',
                                         iconBg: Colors.blue,
                                         icon: Icons.handshake_outlined,
@@ -3525,7 +3528,7 @@ int devicesToShow = 12;
                                     ),
                                     const SizedBox(width: 10),
                                     Expanded(
-                                      child: _BrandStatesCard(
+                                      child: AdminBrandStatesCard(
                                         title: 'Testing – States',
                                         iconBg: Colors.orange,
                                         icon: Icons.science_outlined,
@@ -3537,7 +3540,7 @@ int devicesToShow = 12;
                                     ),
                                     const SizedBox(width: 10),
                                     Expanded(
-                                      child: _ParametersCard(
+                                      child: AdminParametersCard(
                                         cardColor: card,
                                         strong: strong,
                                         subtle: subtle,
@@ -3574,7 +3577,7 @@ int devicesToShow = 12;
                           strong, subtle, card, isDark),
                     const SizedBox(height: 18),
                     // ── Devices Section ──────────────────────────────────────
-                    _SectionCard(
+                    AdminSectionCard(
                       key: _devicesSectionKey,
                       title: "Devices",
                       cardColor: card,
@@ -3592,7 +3595,7 @@ int devicesToShow = 12;
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    _SearchField(
+                                    AdminSearchField(
                                       hint:
                                           "Search Device ID, Group, Location...",
                                       strong: strong,
@@ -4380,7 +4383,7 @@ int devicesToShow = 12;
                                                     context, '/deviceinfo');
                                               },
                                             child: ListTile(
-                                            leading: _StatusDot(
+                                            leading: AdminStatusDot(
                                               color: _isRestrictedAdmin
                                                   ? Colors.grey
                                                   : Colors.red,
@@ -4424,7 +4427,7 @@ int devicesToShow = 12;
                       const SizedBox(height: 18),
 
                       // ── Users Section ────────────────────────────────────────
-                      _SectionCard(
+                      AdminSectionCard(
                         key: _usersSectionKey,
                         title: "User Accounts",
                         cardColor: card,
@@ -4440,7 +4443,7 @@ int devicesToShow = 12;
                             : Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  _SearchField(
+                                  AdminSearchField(
                                     hint: "Search user by email...",
                                     onChanged: _filterUsers,
                                     strong: strong,
@@ -4678,549 +4681,6 @@ int devicesToShow = 12;
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-// ── Brand-scoped state breakdown card ─────────────────────────────────────────
-class _BrandStatesCard extends StatelessWidget {
-  final String title;
-  final Color iconBg;
-  final IconData icon;
-  final Color cardColor;
-  final Color strong;
-  final Color subtle;
-  final Map<String, int> stateCounts;
-
-  const _BrandStatesCard({
-    required this.title,
-    required this.iconBg,
-    required this.icon,
-    required this.cardColor,
-    required this.strong,
-    required this.subtle,
-    required this.stateCounts,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final sorted = stateCounts.entries.toList()
-      ..sort((a, b) {
-        final cmp = b.value.compareTo(a.value);
-        return cmp != 0 ? cmp : a.key.compareTo(b.key);
-      });
-
-    return LayoutBuilder(builder: (context, constraints) {
-      final isSmall = constraints.maxWidth < 160;
-      final titleFontSize = isSmall ? 11.0 : 13.0;
-      final iconSize = isSmall ? 18.0 : 22.0;
-      final badgeFontSize = isSmall ? 9.0 : 11.0;
-
-      return Container(
-        decoration: BoxDecoration(
-          color: cardColor,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: strong.withOpacity(0.08), width: 1),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Padding(
-          padding: EdgeInsets.all(isSmall ? 8 : 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: isSmall ? 32 : 40,
-                    height: isSmall ? 32 : 40,
-                    decoration: BoxDecoration(
-                      color: iconBg.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(isSmall ? 8 : 12),
-                    ),
-                    child: Icon(icon, color: iconBg, size: iconSize),
-                  ),
-                  SizedBox(width: isSmall ? 6 : 10),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        color: strong,
-                        fontSize: titleFontSize,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Container(
-                    padding: EdgeInsets.symmetric(
-                        horizontal: isSmall ? 6 : 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: iconBg.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '${sorted.length}',
-                      style: TextStyle(
-                        color: iconBg,
-                        fontSize: badgeFontSize,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: isSmall ? 8 : 12),
-              sorted.isEmpty
-                  ? Text('No data…',
-                      style:
-                          TextStyle(color: subtle, fontSize: isSmall ? 10 : 12))
-                  : SizedBox(
-                      height: isSmall ? 60 : 72,
-                      child: SingleChildScrollView(
-                        child: Wrap(
-                          spacing: isSmall ? 4 : 8,
-                          runSpacing: isSmall ? 4 : 8,
-                          children: sorted.map((entry) {
-                            return Container(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: isSmall ? 6 : 10,
-                                  vertical: isSmall ? 4 : 6),
-                              decoration: BoxDecoration(
-                                color: iconBg.withOpacity(0.06),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                    color: iconBg.withOpacity(0.2), width: 1),
-                              ),
-                              child: RichText(
-                                text: TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: '${entry.key} ',
-                                      style: TextStyle(
-                                        color: subtle,
-                                        fontSize: isSmall ? 9 : 11,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    TextSpan(
-                                      text: '${entry.value}',
-                                      style: TextStyle(
-                                        color: iconBg,
-                                        fontSize: isSmall ? 10 : 12,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                    ),
-            ],
-          ),
-        ),
-      );
-    });
-  }
-}
-
-class _ParametersCard extends StatelessWidget {
-  final Color cardColor;
-  final Color strong;
-  final Color subtle;
-
-  const _ParametersCard({
-    required this.cardColor,
-    required this.strong,
-    required this.subtle,
-  });
-
-  static const List<Map<String, dynamic>> _parameters = [
-    {'label': 'Temperature', 'icon': Icons.thermostat, 'color': Colors.orange},
-    {'label': 'Pressure', 'icon': Icons.compress, 'color': Colors.blue},
-    {'label': 'Humidity', 'icon': Icons.water_drop, 'color': Colors.cyan},
-    {
-      'label': 'Light Intensity',
-      'icon': Icons.wb_sunny,
-      'color': Colors.yellow
-    },
-    {'label': 'Wind Speed', 'icon': Icons.air, 'color': Colors.teal},
-    {'label': 'Wind Direction', 'icon': Icons.explore, 'color': Colors.green},
-    {'label': 'Rainfall', 'icon': Icons.grain, 'color': Colors.indigo},
-    {
-      'label': 'Sunshine Hours',
-      'icon': Icons.wb_sunny_outlined,
-      'color': Colors.amber
-    },
-    {'label': 'PAR', 'icon': Icons.lightbulb_outline, 'color': Colors.lime},
-    {
-      'label': 'UV Radiation',
-      'icon': Icons.brightness_high,
-      'color': Colors.deepPurple
-    },
-    {
-      'label': 'Solar Radiation',
-      'icon': Icons.solar_power,
-      'color': Colors.deepOrange
-    },
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final isSmall = constraints.maxWidth < 160;
-      final titleFontSize = isSmall ? 12.0 : 14.0;
-      final iconSize = isSmall ? 20.0 : 26.0;
-      final badgeFontSize = isSmall ? 9.0 : 11.0;
-
-      return Container(
-        decoration: BoxDecoration(
-          color: cardColor,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: strong.withOpacity(0.08), width: 1),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Padding(
-          padding: EdgeInsets.all(isSmall ? 8 : 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: isSmall ? 36 : 44,
-                    height: isSmall ? 36 : 44,
-                    decoration: BoxDecoration(
-                      color: Colors.purple.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(isSmall ? 8 : 12),
-                    ),
-                    child: Icon(Icons.analytics_outlined,
-                        color: Colors.purple, size: iconSize),
-                  ),
-                  SizedBox(width: isSmall ? 8 : 12),
-                  Expanded(
-                    child: Text(
-                      'Parameters',
-                      style: TextStyle(
-                        color: strong,
-                        fontSize: titleFontSize,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  SizedBox(width: isSmall ? 4 : 8),
-                  Container(
-                    padding: EdgeInsets.symmetric(
-                        horizontal: isSmall ? 6 : 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.purple.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '${_parameters.length}',
-                      style: TextStyle(
-                        color: Colors.purple,
-                        fontSize: badgeFontSize,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: isSmall ? 8 : 12),
-              SizedBox(
-                height: isSmall ? 60 : 80,
-                child: SingleChildScrollView(
-                  child: Wrap(
-                    spacing: isSmall ? 4 : 8,
-                    runSpacing: isSmall ? 4 : 8,
-                    children: _parameters.map((param) {
-                      final color = param['color'] as Color;
-                      return Container(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: isSmall ? 6 : 10,
-                            vertical: isSmall ? 4 : 6),
-                        decoration: BoxDecoration(
-                          color: color.withOpacity(0.08),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                              color: color.withOpacity(0.2), width: 1),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(param['icon'] as IconData,
-                                color: color, size: isSmall ? 10 : 14),
-                            SizedBox(width: isSmall ? 3 : 5),
-                            Text(
-                              param['label'] as String,
-                              style: TextStyle(
-                                color: strong,
-                                fontSize: isSmall ? 8 : 10,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    });
-  }
-}
-
-// ── Supporting widgets ────────────────────────────────────────────────────────
-
-class _StatCard extends StatelessWidget {
-  final String title;
-  final String value;
-  final IconData icon;
-  final Color iconBg;
-  final Color cardColor;
-  final Color strong;
-  final Color subtle;
-  final VoidCallback? onTap;
-  final bool isSelected; // ← NEW: highlight when brand is active
-
-  const _StatCard({
-    Key? key,
-    required this.title,
-    required this.value,
-    required this.icon,
-    required this.iconBg,
-    required this.cardColor,
-    required this.strong,
-    required this.subtle,
-    this.onTap,
-    this.isSelected = false,
-  }) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        decoration: BoxDecoration(
-          color: isSelected ? iconBg.withOpacity(0.12) : cardColor,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-              color: isSelected ? iconBg : strong.withOpacity(0.08),
-              width: isSelected ? 2 : 1),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(isSelected ? 0.08 : 0.04),
-              blurRadius: isSelected ? 12 : 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: Column(
-            children: [
-              Container(height: 3, width: double.infinity, color: iconBg),
-              Expanded(
-                child: LayoutBuilder(builder: (context, cardConstraints) {
-                  final isSmallCard = cardConstraints.maxWidth < 160;
-                  return Padding(
-                    padding: EdgeInsets.all(isSmallCard ? 8 : 14),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: isSmallCard ? 30 : 48,
-                          height: isSmallCard ? 30 : 48,
-                          decoration: BoxDecoration(
-                            color: iconBg.withOpacity(0.12),
-                            borderRadius:
-                                BorderRadius.circular(isSmallCard ? 8 : 14),
-                          ),
-                          child: Icon(icon,
-                              color: iconBg, size: isSmallCard ? 16 : 28),
-                        ),
-                        SizedBox(width: isSmallCard ? 6 : 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  value.isNotEmpty ? value : "N/A",
-                                  style: TextStyle(
-                                    color: strong,
-                                    fontSize: isSmallCard ? 14 : 22,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 1),
-                              Text(
-                                title.isNotEmpty ? title : "Unknown",
-                                style: TextStyle(
-                                  color: subtle,
-                                  fontSize: isSmallCard ? 9 : 13,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                                overflow: TextOverflow.visible,
-                                maxLines: 2,
-                                softWrap: true,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionCard extends StatelessWidget {
-  final String title;
-  final Widget child;
-  final Color cardColor;
-  final Color strong;
-  final Color subtle;
-  const _SectionCard({
-    Key? key,
-    required this.title,
-    required this.child,
-    required this.cardColor,
-    required this.strong,
-    required this.subtle,
-  }) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: strong.withOpacity(0.08), width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 15,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                color: strong,
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 14),
-            child,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SearchField extends StatelessWidget {
-  final String hint;
-  final void Function(String) onChanged;
-  final Color strong;
-  final Color subtle;
-  final bool isDark;
-  const _SearchField({
-    required this.hint,
-    required this.onChanged,
-    required this.strong,
-    required this.subtle,
-    required this.isDark,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      onChanged: onChanged,
-      style: TextStyle(color: strong, fontSize: 14),
-      decoration: InputDecoration(
-        prefixIcon: Icon(Icons.search, color: subtle, size: 20),
-        hintText: hint,
-        hintStyle: TextStyle(color: subtle, fontSize: 14),
-        filled: true,
-        fillColor:
-            (isDark ? const Color(0xFF1D2B38) : Colors.black.withOpacity(0.03)),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: strong.withOpacity(0.1)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: strong.withOpacity(0.1)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: const Color(0xFF1976D2), width: 1.5),
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusDot extends StatelessWidget {
-  final Color color;
-  const _StatusDot({required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 14,
-      height: 14,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-              color: color.withOpacity(0.35), blurRadius: 8, spreadRadius: 1)
-        ],
       ),
     );
   }
