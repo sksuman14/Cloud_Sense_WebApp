@@ -241,15 +241,18 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
         if (email != null) {
           await prefs.setString('email', email.trim().toLowerCase());
           await prefs.setString('loginMethod', 'google');
-          final userProvider =
-              Provider.of<UserProvider>(context, listen: false);
-          userProvider.setUser(email);
+          if (mounted) {
+            final userProvider =
+                Provider.of<UserProvider>(context, listen: false);
+            userProvider.setUser(email);
+          }
           try {
             await manageNotificationSubscription();
           } catch (fcmError) {
             safePrint('FCM registration error after Google sign-in: $fcmError');
           }
         }
+        if (!mounted) return;
         if (AppTourGuide.isTourActive && AppTourGuide.currentStep == 1) {
           AppTourGuide.nextStep(context);
           return;
@@ -257,21 +260,25 @@ class _SignInSignUpScreenState extends State<SignInSignUpScreen> {
         NavigationUtils.navigateTo(context, '/', removeUntil: true);
       } else {
         safePrint('Google sign-in not complete. Next step: ${res.nextStep}');
-        _showSnackbar('Sign-in was not completed. Please try again.');
+        if (mounted) {
+          _showSnackbar('Sign-in was not completed. Please try again.');
+        }
       }
     } on UserCancelledException {
       // User cancelled — do nothing, just stop loading
       safePrint('Google sign-in cancelled by user.');
     } on AuthException catch (e) {
       safePrint('AuthException during Google sign-in: ${e.message}');
-      _showSnackbar(e.message);
+      if (mounted) _showSnackbar(e.message);
     } catch (e) {
       safePrint('Unexpected error during Google sign-in: $e');
-      _showSnackbar('An unexpected error occurred. Please try again.');
+      if (mounted) _showSnackbar('Google sign-in failed: $e');
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 

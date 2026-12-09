@@ -105139,10 +105139,8 @@ return A.e(k.cO("String","email",B.d.F(i).toLowerCase()),$async$uJ)
 case 15:s=16
 return A.e(k.cO("String","loginMethod","google"),$async$uJ)
 case 16:c=m.c
-c.toString
-g=A.dg(c,!1,t.C)
-g.oU(i)
-p=18
+if(c!=null){g=A.dg(c,!1,t.C)
+g.oU(i)}p=18
 s=21
 return A.e(A.lb(),$async$uJ)
 case 21:p=4
@@ -105156,18 +105154,17 @@ s=20
 break
 case 17:s=4
 break
-case 20:case 14:if($.ou&&$.iy===1){c=m.c
-c.toString
-A.Al(c)
+case 20:case 14:c=m.c
+if(c==null){n=[1]
+s=5
+break}if($.ou&&$.iy===1){A.Al(c)
 n=[1]
 s=5
-break}c=m.c
-c.toString
-A.dC(c,"/",null,!1,!0)
+break}A.dC(c,"/",null,!1,!0)
 s=9
 break
 case 10:l.b.k(0)
-m.iN("Sign-in was not completed. Please try again.")
+if(m.c!=null)m.iN("Sign-in was not completed. Please try again.")
 case 9:n.push(6)
 s=5
 break
@@ -105176,14 +105173,14 @@ a1=o.pop()
 c=A.W(a1)
 if(!(c instanceof A.N5))if(t.SZ.b(c)){e=c
 J.us(e)
-m.iN(J.us(e))}else{d=c
+if(m.c!=null)m.iN(J.us(e))}else{d=c
 A.f(d)
-m.iN("An unexpected error occurred. Please try again.")}n.push(6)
+if(m.c!=null)m.iN("Google sign-in failed: "+A.f(d))}n.push(6)
 s=5
 break
 case 3:n=[2]
 case 5:p=2
-m.q(new A.cwH(m))
+if(m.c!=null)m.q(new A.cwH(m))
 s=n.pop()
 break
 case 6:case 1:return A.u(q,r)
