@@ -872,23 +872,7 @@ class ComplaintService {
       }
     }
 
-    // Step 3: If still 0 tickets with ID token, try with Access Token
-    if (deduped.isEmpty) {
-      try {
-        final accessList = await _fetchAccumulatedTickets(
-          status: null,
-          maxPages: 5,
-          useAccessToken: true,
-        );
-        for (final t in accessList) {
-          deduped[t.ticketId] = t;
-        }
-      } catch (err) {
-        debugPrint('[ComplaintService] Access token attempt error: $err');
-      }
-    }
-
-    // If both failed and we got nothing, throw the primary error so the UI can display it
+    // If primary failed and we got nothing, throw the primary error so the UI can display it
     if (deduped.isEmpty && primaryError != null) {
       throw Exception(primaryError);
     }
