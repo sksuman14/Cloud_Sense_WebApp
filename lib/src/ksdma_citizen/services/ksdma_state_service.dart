@@ -191,20 +191,25 @@ class KsdmaStateService extends ChangeNotifier {
     if (district.trim().isEmpty) return [];
     final cleanDist = district.trim().toLowerCase();
 
-    // Strict filtering: district_name matches and boundary_type is 'taluk'
+    // Strict filtering: exclude 'district' rows; read taluk_name from taluk/panchayat rows
     final tSet = _boundaries
         .where((b) {
           final bDist = (b['district_name'] ?? '').toString().trim().toLowerCase();
           final bType = (b['boundary_type'] ?? '').toString().trim().toLowerCase();
-          final tName = (b['taluk_name'] ?? b['name'] ?? '').toString().trim();
+          if (bType == 'district') return false;
+
+          final tName = (b['taluk_name'] ?? (bType == 'taluk' ? b['name'] : '') ?? '').toString().trim();
           final isPanchayatRow = bType == 'panchayat' || (b['panchayat_name'] != null && (b['panchayat_name'] ?? '').toString().isNotEmpty);
 
           final distMatches = bDist == cleanDist;
-          final isTalukType = bType == 'taluk' || (!isPanchayatRow && tName.isNotEmpty);
+          final isTalukType = bType == 'taluk' || (isPanchayatRow && tName.isNotEmpty);
 
           return distMatches && isTalukType && tName.isNotEmpty;
         })
-        .map((b) => (b['taluk_name'] ?? b['name'] ?? '').toString().trim())
+        .map((b) {
+          final bType = (b['boundary_type'] ?? '').toString().trim().toLowerCase();
+          return (b['taluk_name'] ?? (bType == 'taluk' ? b['name'] : '') ?? '').toString().trim();
+        })
         .where((n) => n.isNotEmpty)
         .toSet()
         .toList();

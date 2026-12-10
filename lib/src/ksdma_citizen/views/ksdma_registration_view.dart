@@ -118,18 +118,20 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
           return;
         }
 
-        final districts = KeralaAdminData.getDistricts();
+        if (!mounted) return;
+        final state = Provider.of<KsdmaStateService>(context, listen: false);
+        final districts = state.districtNames.isNotEmpty ? state.districtNames : KeralaAdminData.getDistricts();
         if (districts.contains(dist)) {
           setState(() {
             _districtController.text = dist;
-            final taluks = KeralaAdminData.getTaluks(dist);
+            final taluks = state.getTaluksForDistrict(dist);
             if (taluks.contains(taluk)) {
               _talukController.text = taluk;
             } else if (taluks.isNotEmpty) {
               _talukController.text = taluks.first;
             }
 
-            final gps = KeralaAdminData.getPanchayats(dist, _talukController.text);
+            final gps = state.getPanchayatsForTaluk(dist, _talukController.text);
             if (gps.contains(gp)) {
               _gpController.text = gp;
             } else if (gps.isNotEmpty) {
@@ -143,6 +145,104 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
       _showToast('⚡ PostGIS Dynamic Geolocation Sync: ${_districtController.text} → ${_talukController.text} → ${_gpController.text}');
     } catch (e) {
       _showError('PostGIS Sync Error: $e');
+    }
+  }
+
+  Future<void> _showSearchablePanchayatDialog(List<String> gpOptions) async {
+    String query = '';
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final filtered = query.isEmpty
+                ? gpOptions
+                : gpOptions.where((g) => g.toLowerCase().contains(query.toLowerCase())).toList();
+
+            return Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              child: Container(
+                width: 420,
+                constraints: const BoxConstraints(maxHeight: 480),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Select Grama Panchayat',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20),
+                          onPressed: () => Navigator.pop(dialogCtx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        hintText: 'Search Grama Panchayat...',
+                        hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                        prefixIcon: const Icon(Icons.search, size: 18),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      onChanged: (val) => setDialogState(() => query = val.trim()),
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'No matching Grama Panchayat found.',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                              ),
+                            )
+                          : ListView.separated(
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                              itemBuilder: (ctx, index) {
+                                final item = filtered[index];
+                                final isSelected = item == _gpController.text;
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(
+                                    item,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                      color: isSelected ? const Color(0xFF0284C7) : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  trailing: isSelected
+                                      ? const Icon(Icons.check_circle, size: 18, color: Color(0xFF0284C7))
+                                      : null,
+                                  onTap: () => Navigator.pop(dialogCtx, item),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (selected != null && mounted) {
+      setState(() {
+        _gpController.text = selected;
+        _villageController.text = selected;
+      });
     }
   }
 
@@ -702,7 +802,7 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
         ),
         const SizedBox(height: 12),
 
-        // Row 2: Cascading Grama Panchayat & Village
+        // Row 2: Cascading Grama Panchayat (Searchable) & Village
         _buildFieldPair(
           isMobile,
           gpOptions.isNotEmpty
@@ -711,28 +811,30 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
                   children: [
                     const Text('Grama Panchayat *', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: Color(0xFF1E293B))),
                     const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: const Color(0xFFCBD5E1)),
-                      ),
-                      child: DropdownButton<String>(
-                        value: gpOptions.contains(_gpController.text) ? _gpController.text : (gpOptions.isNotEmpty ? gpOptions.first : null),
-                        isExpanded: true,
-                        dropdownColor: Colors.white,
-                        underline: const SizedBox(),
-                        style: const TextStyle(color: Color(0xFF0F172A), fontSize: 12.5, fontWeight: FontWeight.bold),
-                        items: gpOptions.map((g) => DropdownMenuItem(value: g, child: Text(g, style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A), fontWeight: FontWeight.bold)))).toList(),
-                        onChanged: (v) {
-                          if (v != null) {
-                            setState(() {
-                              _gpController.text = v;
-                              _villageController.text = v;
-                            });
-                          }
-                        },
+                    InkWell(
+                      onTap: () => _showSearchablePanchayatDialog(gpOptions),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFCBD5E1)),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                gpOptions.contains(_gpController.text) ? _gpController.text : gpOptions.first,
+                                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 12.5, fontWeight: FontWeight.bold),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const Icon(Icons.search, size: 16, color: Color(0xFF64748B)),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.arrow_drop_down, size: 20, color: Color(0xFF475569)),
+                          ],
+                        ),
                       ),
                     ),
                   ],
