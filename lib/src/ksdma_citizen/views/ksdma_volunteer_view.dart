@@ -75,6 +75,17 @@ class _KsdmaVolunteerViewState extends State<KsdmaVolunteerView> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final state = Provider.of<KsdmaStateService>(context, listen: false);
+      state.fetchStationsIfNeeded();
+      state.fetchObservationsIfNeeded();
+    });
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -82,7 +93,20 @@ class _KsdmaVolunteerViewState extends State<KsdmaVolunteerView> {
 
   bool _isGeneratingCert = false;
 
-  Future<void> _downloadCertificate(KsdmaUser user, List<KsdmaStation> myStations) async {
+  Future<void> _downloadCertificate(
+    KsdmaUser user,
+    List<KsdmaStation> myStations,
+    int totalObservationDays,
+  ) async {
+    if (totalObservationDays < KsdmaStateService.certificateRequiredDays) {
+      final remaining = KsdmaStateService.certificateRequiredDays - totalObservationDays;
+      _showToast(
+        '🔒 Certificate Locked: You have completed $totalObservationDays of ${KsdmaStateService.certificateRequiredDays} cumulative observation days. Submit observations on $remaining more day(s) to unlock.',
+        isError: true,
+      );
+      return;
+    }
+
     if (_isGeneratingCert) return;
     setState(() => _isGeneratingCert = true);
     _showToast('📜 Generating Official KSDMA Volunteer Recognition PDF Certificate...');
@@ -103,6 +127,48 @@ class _KsdmaVolunteerViewState extends State<KsdmaVolunteerView> {
     } finally {
       if (mounted) setState(() => _isGeneratingCert = false);
     }
+  }
+
+  Widget _buildCertificateButton(
+    KsdmaUser user,
+    List<KsdmaStation> myStations,
+    int totalObservationDays, {
+    required double fontSize,
+  }) {
+    final bool isEligible = totalObservationDays >= KsdmaStateService.certificateRequiredDays;
+    return Tooltip(
+      message: isEligible
+          ? 'Download your KSDMA Volunteer Certificate'
+          : 'Requires ${KsdmaStateService.certificateRequiredDays} cumulative observation days ($totalObservationDays/${KsdmaStateService.certificateRequiredDays} completed)',
+      child: OutlinedButton.icon(
+        onPressed: _isGeneratingCert
+            ? null
+            : () => _downloadCertificate(user, myStations, totalObservationDays),
+        icon: Icon(
+          isEligible ? Icons.workspace_premium : Icons.lock_outline,
+          color: isEligible ? KsdmaColors.goldDark : const Color(0xFF64748B),
+          size: 16,
+        ),
+        label: Text(
+          _isGeneratingCert
+              ? 'Generating...'
+              : isEligible
+                  ? 'Download Certificate'
+                  : 'Certificate ($totalObservationDays/${KsdmaStateService.certificateRequiredDays} Days)',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: fontSize),
+        ),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: isEligible ? KsdmaColors.goldDark : const Color(0xFF64748B),
+          backgroundColor: isEligible ? null : const Color(0xFFF1F5F9),
+          side: BorderSide(
+            color: isEligible ? KsdmaColors.gold : const Color(0xFFCBD5E1),
+            width: 1.5,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        ),
+      ),
+    );
   }
 
   void _showToast(String msg, {bool isError = false}) {
@@ -183,6 +249,7 @@ class _KsdmaVolunteerViewState extends State<KsdmaVolunteerView> {
     }).toList();
 
     final int displayStreak = userStats['streak']!;
+    final int totalObservationDays = userStats['totalObservationDays'] ?? 0;
     final int todayReadingsCount = userStats['todayReadings']! > 0 ? userStats['todayReadings']! : myStations.where((s) => state.getTodayObservation(s.stationId) != null).length;
 
     return LayoutBuilder(
@@ -211,17 +278,7 @@ class _KsdmaVolunteerViewState extends State<KsdmaVolunteerView> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _isGeneratingCert ? null : () => _downloadCertificate(user, myStations),
-                      icon: const Icon(Icons.workspace_premium, color: KsdmaColors.goldDark, size: 16),
-                      label: Text(_isGeneratingCert ? 'Generating...' : 'Download Certificate', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: KsdmaColors.goldDark,
-                        side: const BorderSide(color: KsdmaColors.gold, width: 1.5),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                      ),
-                    ),
+                    _buildCertificateButton(user, myStations, totalObservationDays, fontSize: 12),
                   ],
                 ),
               ] else ...[
@@ -247,17 +304,7 @@ class _KsdmaVolunteerViewState extends State<KsdmaVolunteerView> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    OutlinedButton.icon(
-                      onPressed: _isGeneratingCert ? null : () => _downloadCertificate(user, myStations),
-                      icon: const Icon(Icons.workspace_premium, color: KsdmaColors.goldDark, size: 16),
-                      label: Text(_isGeneratingCert ? 'Generating...' : 'Download Certificate', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: KsdmaColors.goldDark,
-                        side: const BorderSide(color: KsdmaColors.gold, width: 1.5),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                      ),
-                    ),
+                    _buildCertificateButton(user, myStations, totalObservationDays, fontSize: 12.5),
                   ],
                 ),
               ],

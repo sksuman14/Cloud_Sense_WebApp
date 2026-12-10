@@ -1087,21 +1087,36 @@ class KsdmaStateService extends ChangeNotifier {
   }
 
   Map<String, int> getVolunteerStats(KsdmaUser user) {
+    final myStationIds = _stations
+        .where((s) =>
+            (user.userId.isNotEmpty && s.ownerUserId == user.userId) ||
+            (user.mobileNumber.isNotEmpty &&
+                (s.ownerUserId.contains(user.mobileNumber) ||
+                    s.ownerUserId == 'usr_${user.mobileNumber}')) ||
+            (user.fullName.isNotEmpty &&
+                s.ownerName.toLowerCase().trim() == user.fullName.toLowerCase().trim()))
+        .map((s) => s.stationId)
+        .toSet();
+
     final userObs = _observations.where((o) =>
       !o.isRemoved &&
       (o.submittedByUserId == user.userId ||
        o.submittedByUserId == user.mobileNumber ||
        o.submittedByUserId == 'usr_${user.mobileNumber}' ||
        (user.userId.isNotEmpty && o.submittedByUserId.contains(user.userId)) ||
-       (user.mobileNumber.isNotEmpty && o.submittedByUserId.contains(user.mobileNumber)))
+       (user.mobileNumber.isNotEmpty && o.submittedByUserId.contains(user.mobileNumber)) ||
+       myStationIds.any((sid) => _matchStationId(sid, o.stationId)))
     ).toList();
 
     // Total Observations count (real-time from observations table)
     final int actualTotal = userObs.length > user.totalObservations ? userObs.length : user.totalObservations;
 
-    // Get sorted unique dates (YYYY-MM-DD)
+    // Get sorted unique local dates (YYYY-MM-DD)
     final List<DateTime> dateList = userObs
-        .map((o) => DateTime(o.observationDate.year, o.observationDate.month, o.observationDate.day))
+        .map((o) {
+          final d = o.observationDate.toLocal();
+          return DateTime(d.year, d.month, d.day);
+        })
         .toSet()
         .toList()..sort((a, b) => a.compareTo(b));
 
@@ -1147,13 +1162,25 @@ class KsdmaStateService extends ChangeNotifier {
     final int displayMaxStreak = calculatedMaxStreak > user.maxStreak
         ? calculatedMaxStreak
         : (user.maxStreak > 0 ? user.maxStreak : displayStreak);
+    final int totalObservationDays = dateList.length > user.streakDays ? dateList.length : user.streakDays;
 
     return {
       'streak': displayStreak,
       'maxStreak': displayMaxStreak,
       'totalReadings': actualTotal,
       'todayReadings': user.todayReadings,
+      'totalObservationDays': totalObservationDays,
     };
+  }
+
+  static const int certificateRequiredDays = 100;
+
+  int getCumulativeObservationDays(KsdmaUser user) {
+    return getVolunteerStats(user)['totalObservationDays'] ?? 0;
+  }
+
+  bool isCertificateEligible(KsdmaUser user) {
+    return getCumulativeObservationDays(user) >= certificateRequiredDays;
   }
 
   List<KsdmaObservation> get todayObservations {
