@@ -716,7 +716,9 @@ class _KsdmaVolunteerViewState extends State<KsdmaVolunteerView> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Observation Window: 08:00 - 09:00 AM IST',
+                              s.instrumentType == InstrumentType.rainGauge
+                                  ? 'Observation Window: 08:00 - 09:00 AM IST'
+                                  : 'Observation Window: Open Anytime',
                               style: const TextStyle(fontSize: 10, color: Colors.grey, fontStyle: FontStyle.italic),
                               textAlign: isMobile ? TextAlign.center : TextAlign.end,
                             ),

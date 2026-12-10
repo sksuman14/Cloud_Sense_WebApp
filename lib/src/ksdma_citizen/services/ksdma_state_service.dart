@@ -1284,17 +1284,11 @@ class KsdmaStateService extends ChangeNotifier {
       throw Exception('Station $stationId not found.');
     }
 
-    // Enforce Time Window Restrictions for observation entry (8:00 AM - 9:00 AM IST)
+    // Enforce Time Window Restrictions for rainfall observation entry (8:00 AM - 9:00 AM IST)
     if (!isObservationWindowOpen(station.instrumentType, isEdit: isEdit)) {
-      if (station.instrumentType == InstrumentType.maxMinThermometer) {
-        throw Exception(
-          '⚠️ Observation Window Locked: Morning data entry is allowed between 8:00 AM - 9:00 AM IST, and Temperature values can be edited once at 4:00 PM (16:00 - 17:00 IST).'
-        );
-      } else {
-        throw Exception(
-          '⚠️ Observation Window Locked: Daily observation data can only be entered or edited between 8:00 AM and 9:00 AM IST.'
-        );
-      }
+      throw Exception(
+        '⚠️ Observation Window Locked: Daily rainfall observation data can only be entered or edited between 8:00 AM and 9:00 AM IST.'
+      );
     }
 
     KsdmaObservation targetObs;
@@ -1381,15 +1375,14 @@ class KsdmaStateService extends ChangeNotifier {
   }
 
   bool isObservationWindowOpen(InstrumentType instrumentType, {bool isEdit = false}) {
+    // Only rainfall observations are restricted to the 8:00 AM - 9:00 AM IST window.
+    // All other observation types have no time restrictions on data entry.
+    if (instrumentType != InstrumentType.rainGauge) {
+      return true;
+    }
+
     final now = TimeOfDay.now();
-
-    // Morning entry & edit window for all instruments: strictly 8:00 AM - 9:00 AM IST (hour == 8)
-    final isMorningWindow = now.hour >= 8 && now.hour < 9;
-
-    // Evening Thermometer update window: 4:00 PM - 5:00 PM IST (16:00 - 17:00 IST, hour == 16)
-    final isEveningTempWindow = instrumentType == InstrumentType.maxMinThermometer && now.hour >= 16 && now.hour < 17;
-
-    return isMorningWindow || isEveningTempWindow;
+    return now.hour >= 8 && now.hour < 9;
   }
 
   bool isRainfallEditWindowOpen() {

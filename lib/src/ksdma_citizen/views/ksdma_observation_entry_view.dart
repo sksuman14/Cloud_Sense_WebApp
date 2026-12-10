@@ -134,10 +134,8 @@ class _KsdmaObservationEntryViewState extends State<KsdmaObservationEntryView> {
                 Text('Observation Entry Locked'),
               ],
             ),
-            content: Text(
-              station.instrumentType == InstrumentType.maxMinThermometer
-                  ? 'Volunteers can enter morning data between 8:00 AM - 9:00 AM IST, and edit Temperature values once at 4:00 PM (16:00 - 17:00 IST).'
-                  : 'Volunteers can only enter or edit daily observations between 8:00 AM and 9:00 AM IST. (Admin HQ can enter anytime).'
+            content: const Text(
+              'Volunteers can only enter or edit daily rainfall observations between 8:00 AM and 9:00 AM IST. (Admin HQ can enter anytime).'
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
@@ -362,11 +360,11 @@ class _KsdmaObservationEntryViewState extends State<KsdmaObservationEntryView> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              isWindowOpen
-                                  ? (station.instrumentType == InstrumentType.maxMinThermometer && TimeOfDay.now().hour == 16
-                                      ? '🟢 Evening Temperature Edit Window OPEN (4:00 PM - 5:00 PM IST)'
-                                      : '🟢 Morning Observation Entry Window OPEN (8:00 AM - 9:00 AM IST)')
-                                  : '🔒 Observation Entry Locked (8:00 AM - 9:00 AM Rule)',
+                              station.instrumentType != InstrumentType.rainGauge
+                                  ? '🟢 Observation Entry Open (Anytime)'
+                                  : (isWindowOpen
+                                      ? '🟢 Rainfall Observation Entry Window OPEN (8:00 AM - 9:00 AM IST)'
+                                      : '🔒 Rainfall Observation Entry Locked (8:00 AM - 9:00 AM Rule)'),
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
@@ -375,11 +373,11 @@ class _KsdmaObservationEntryViewState extends State<KsdmaObservationEntryView> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              isWindowOpen
-                                  ? 'You can record or update today\'s observed weather parameters.'
-                                  : (station.instrumentType == InstrumentType.maxMinThermometer
-                                      ? 'Daily observations can be recorded between 8:00 AM - 9:00 AM IST, and Temperature values can be edited once at 4:00 PM (16:00 - 17:00 IST).'
-                                      : 'Daily observations can only be entered or edited between 8:00 AM and 9:00 AM IST.'),
+                              station.instrumentType != InstrumentType.rainGauge
+                                  ? 'No time restrictions apply for ${station.instrumentType.displayName} observations. You can record or update today\'s reading anytime.'
+                                  : (isWindowOpen
+                                      ? 'You can record or update today\'s observed rainfall.'
+                                      : 'Daily rainfall observations can only be entered or edited between 8:00 AM and 9:00 AM IST.'),
                               style: const TextStyle(fontSize: 11, color: Colors.black87),
                             ),
                           ],
