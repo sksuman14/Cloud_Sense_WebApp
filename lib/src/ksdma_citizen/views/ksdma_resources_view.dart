@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:universal_html/html.dart' as html;
+import 'package:url_launcher/url_launcher.dart';
 import '../models/ksdma_models.dart';
 import '../services/ksdma_state_service.dart';
 import 'ksdma_auth_modal.dart';
@@ -9,6 +10,53 @@ import 'package:cloud_sense_webapp/src/utils/DeleteDevice.dart';
 
 class KsdmaResourcesView extends StatelessWidget {
   const KsdmaResourcesView({super.key});
+
+  static const List<Map<String, String>> _officialTutorialVideos = [
+    {
+      'title': 'Rainfall',
+      'subtitle': 'Standard Rain Gauge & Rainfall Observation',
+      'url': 'https://youtu.be/JQJLGftoIPs?si=HyzvXqa5bfGeUK8t',
+      'videoId': 'JQJLGftoIPs',
+    },
+    {
+      'title': 'Temperature and Humidity',
+      'subtitle': 'Max-Min Thermometer & Hygrometer Guide',
+      'url': 'https://youtu.be/qm-KOArQZVQ?si=OiyuVPfHnsGxBzZG',
+      'videoId': 'qm-KOArQZVQ',
+    },
+    {
+      'title': 'Wind',
+      'subtitle': 'Wind Speed & Direction Observation Guide',
+      'url': 'https://youtu.be/3CLztkXXpRk?si=m5OgGFIz4_1vcg1W',
+      'videoId': '3CLztkXXpRk',
+    },
+  ];
+
+  static Map<String, String>? _getVideoForInstrument(InstrumentType type) {
+    switch (type) {
+      case InstrumentType.rainGauge:
+        return _officialTutorialVideos[0];
+      case InstrumentType.maxMinThermometer:
+        return _officialTutorialVideos[1];
+      case InstrumentType.riverGauge:
+      case InstrumentType.hygrometer:
+      case InstrumentType.awsAutomaticStation:
+        return null;
+    }
+  }
+
+  static Future<void> _launchYoutubeUrl(BuildContext context, String url) async {
+    final uri = Uri.parse(url);
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && context.mounted) {
+      DeleteDeviceUtils.showToastNotification(
+        context: context,
+        title: 'Error',
+        message: 'Could not open YouTube link: $url',
+        isError: true,
+      );
+    }
+  }
 
   /// Helper function to launch the tutorial video player dialog for a specific instrument
   static void openTutorialDialog(BuildContext context, InstrumentType type) {
@@ -49,59 +97,124 @@ class KsdmaResourcesView extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
 
-                    // Mock Video Player Container
-                    Container(
-                      height: 220,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: Colors.black87,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const CircleAvatar(
-                                radius: 30,
-                                backgroundColor: Color(0xFF00897B),
-                                child: Icon(Icons.play_arrow, color: Colors.white, size: 36),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                'Official IMD Observer Protocol — ${type.displayName}',
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                              ),
-                              const SizedBox(height: 4),
-                              const Text(
-                                '▶ Playing (Simulated HD Video • 4:15 min)',
-                                style: TextStyle(color: Colors.white70, fontSize: 11),
-                              ),
-                            ],
-                          ),
-                          Positioned(
-                            bottom: 8,
-                            left: 12,
-                            right: 12,
-                            child: Row(
-                              children: const [
-                                Icon(Icons.pause, color: Colors.white, size: 16),
-                                SizedBox(width: 8),
-                                Expanded(
-                                  child: LinearProgressIndicator(
-                                    value: 0.85,
-                                    backgroundColor: Colors.white24,
-                                    color: Color(0xFF00897B),
+                    // Official KSDMA YouTube Tutorial Player Card (or No Video Available)
+                    Builder(
+                      builder: (ctx) {
+                        final primaryVideo = _getVideoForInstrument(type);
+                        if (primaryVideo == null) {
+                          return Container(
+                            height: 160,
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: const Color(0xFFCBD5E1)),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.videocam_off_outlined, color: Color(0xFF64748B), size: 40),
+                                const SizedBox(height: 10),
+                                const Text(
+                                  'No video available',
+                                  style: TextStyle(
+                                    color: Color(0xFF0F172A),
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
                                   ),
                                 ),
-                                SizedBox(width: 8),
-                                Text('03:40 / 04:15', style: TextStyle(color: Colors.white, fontSize: 10)),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Tutorial video for ${type.displayName} will be added soon.',
+                                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                                  textAlign: TextAlign.center,
+                                ),
                               ],
                             ),
-                          ),
-                        ],
-                      ),
+                          );
+                        }
+
+                        final primaryUrl = primaryVideo['url']!;
+                        final primaryVideoId = primaryVideo['videoId']!;
+                        final thumbUrl = 'https://img.youtube.com/vi/$primaryVideoId/hqdefault.jpg';
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            InkWell(
+                              onTap: () => _launchYoutubeUrl(context, primaryUrl),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                height: 190,
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  color: Colors.black87,
+                                  borderRadius: BorderRadius.circular(12),
+                                  image: DecorationImage(
+                                    image: NetworkImage(thumbUrl),
+                                    fit: BoxFit.cover,
+                                    colorFilter: ColorFilter.mode(
+                                      Colors.black.withValues(alpha: 0.35),
+                                      BlendMode.darken,
+                                    ),
+                                  ),
+                                ),
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFF0000),
+                                            borderRadius: BorderRadius.circular(14),
+                                            boxShadow: const [
+                                              BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 3)),
+                                            ],
+                                          ),
+                                          child: const Icon(Icons.play_arrow, color: Colors.white, size: 32),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          'KSDMA Official Tutorial — ${primaryVideo['title']}',
+                                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                        const SizedBox(height: 4),
+                                        const Text(
+                                          'Tap to watch on YouTube',
+                                          style: TextStyle(color: Colors.white70, fontSize: 11),
+                                        ),
+                                      ],
+                                    ),
+                                    Positioned(
+                                      bottom: 10,
+                                      right: 10,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withValues(alpha: 0.75),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.open_in_new, color: Colors.white, size: 13),
+                                            SizedBox(width: 5),
+                                            Text('Watch on YouTube', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
 
                     const SizedBox(height: 16),
@@ -380,45 +493,6 @@ class KsdmaResourcesView extends StatelessWidget {
 
               const SizedBox(height: 28),
 
-              // Section 2: Downloadable PDF Manuals
-              const Text('2. Official Guidelines & User Manuals (PDF)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-              const SizedBox(height: 12),
-
-              Card(
-                color: Colors.white,
-                elevation: 1,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    children: [
-                      _buildPdfRow(
-                        context,
-                        title: 'KSDMA Citizen Weather Observer Handbook & Protocol Guide',
-                        size: '2.4 MB • PDF',
-                        isMobile: isMobile,
-                      ),
-                      const Divider(),
-                      _buildPdfRow(
-                        context,
-                        title: 'IMD Weather Instrument Installation & Maintenance Manual',
-                        size: '4.1 MB • PDF',
-                        isMobile: isMobile,
-                      ),
-                      const Divider(),
-                      _buildPdfRow(
-                        context,
-                        title: 'Daily Manual Observation Logsheet Printable Template',
-                        size: '850 KB • PDF',
-                        isMobile: isMobile,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 28),
-
               // Section 3: WhatsApp Support Card
               Card(
                 color: const Color(0xFFF0FDF4),
@@ -524,15 +598,6 @@ class KsdmaResourcesView extends StatelessWidget {
                       backgroundColor: Colors.black.withValues(alpha: 0.6),
                       child: const Icon(Icons.play_arrow, color: Colors.white, size: 30),
                     ),
-                  ),
-                ),
-                Positioned(
-                  bottom: 8,
-                  right: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(4)),
-                    child: Text(duration, style: const TextStyle(color: Colors.white, fontSize: 10)),
                   ),
                 ),
                 // Status Badge at top right
