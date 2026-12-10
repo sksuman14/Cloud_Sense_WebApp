@@ -327,12 +327,24 @@ class KsdmaStateService extends ChangeNotifier {
     return _stations.where((s) => s.approvalStatus == ApprovalStatus.pending).toList();
   }
 
+  bool matchesStationCategory(KsdmaStation s) {
+    final bool isAws = s.category == StationCategory.aws ||
+        s.instrumentType == InstrumentType.awsAutomaticStation;
+    if (selectedStationCategory == 'AWS') return isAws;
+    if (selectedStationCategory == 'MANUAL') return !isAws;
+    return true;
+  }
+
+  void setStationCategory(String category) {
+    if (selectedStationCategory != category) {
+      selectedStationCategory = category;
+      notifyListeners();
+    }
+  }
+
   List<KsdmaStation> get filteredStations {
     return approvedStations.where((s) {
-      if (selectedStationCategory == 'MANUAL' && s.category != StationCategory.manual) {
-        return false;
-      }
-      if (selectedStationCategory == 'AWS' && s.category != StationCategory.aws) {
+      if (!matchesStationCategory(s)) {
         return false;
       }
       if (selectedDistrict != 'All Districts' && s.district != selectedDistrict) {

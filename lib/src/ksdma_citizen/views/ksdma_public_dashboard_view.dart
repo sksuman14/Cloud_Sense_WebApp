@@ -116,7 +116,8 @@ class _KsdmaPublicDashboardViewState extends State<KsdmaPublicDashboardView> {
 
   void _applyLeftFilters(KsdmaStateService state) {
     if (_leftSelectedDistrict != 'All Districts') {
-      final allStations = state.approvedStations.isNotEmpty ? state.approvedStations : state.stations;
+      final baseStations = state.approvedStations.isNotEmpty ? state.approvedStations : state.stations;
+      final allStations = baseStations.where(state.matchesStationCategory).toList();
       final inDistrict = allStations.where((s) {
         if (!KeralaAdminData.matchDistrict(s.district, _leftSelectedDistrict)) return false;
         if (_leftSelectedParam != 'all') {
@@ -162,7 +163,8 @@ class _KsdmaPublicDashboardViewState extends State<KsdmaPublicDashboardView> {
       'Station ID,Station Name,Category,Instrument Type,Latitude,Longitude,CRS,District,Taluk,Grama Panchayat,Observation Date,Rainfall (mm),Max Temp (C),Min Temp (C),Humidity (%),River Level (m)'
     );
 
-    final stations = state.approvedStations.isNotEmpty ? state.approvedStations : state.stations;
+    final baseStations = state.approvedStations.isNotEmpty ? state.approvedStations : state.stations;
+    final stations = baseStations.where(state.matchesStationCategory).toList();
     for (var s in stations) {
       final obs = state.getTodayObservation(s.stationId);
       final raw = state.getWsDeviceRaw(s.stationId);
@@ -320,7 +322,8 @@ class _KsdmaPublicDashboardViewState extends State<KsdmaPublicDashboardView> {
       'Station ID,Station Name,Category,Instrument Type,District,Taluk,Grama Panchayat,Latitude,Longitude,Parameter,Today Value,Yesterday Value,Change (Delta),Unit'
     );
 
-    final stations = state.approvedStations.isNotEmpty ? state.approvedStations : state.stations;
+    final baseStations = state.approvedStations.isNotEmpty ? state.approvedStations : state.stations;
+    final stations = baseStations.where(state.matchesStationCategory).toList();
     final targetStations = _activeDeltaTab == 'River Level'
         ? stations.where((s) => s.instrumentType == InstrumentType.riverGauge).toList()
         : stations;
@@ -1077,11 +1080,154 @@ class _KsdmaPublicDashboardViewState extends State<KsdmaPublicDashboardView> {
     );
   }
 
+  Widget _buildStationCategoryToggleBar(
+    KsdmaStateService state,
+    int totalCount,
+    int awsCount,
+    int manualCount,
+    bool isMobile,
+  ) {
+    Widget buildChip({
+      required String value,
+      required String label,
+      required IconData icon,
+      required int count,
+      required Color activeColor,
+    }) {
+      final bool isSelected = state.selectedStationCategory == value;
+      return InkWell(
+        onTap: () => state.setStationCategory(value),
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 14, vertical: 7),
+          decoration: BoxDecoration(
+            color: isSelected ? activeColor : const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isSelected ? activeColor : const Color(0xFFE2E8F0),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: isSelected ? Colors.white : const Color(0xFF475569),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  color: isSelected ? Colors.white : const Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: isSelected ? Colors.white.withValues(alpha: 0.22) : const Color(0xFFE2E8F0),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: isSelected ? Colors.white : const Color(0xFF334155),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [BoxShadow(color: Color(0x06000000), blurRadius: 4, offset: Offset(0, 2))],
+      ),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.layers, size: 16, color: Color(0xFF2563EB)),
+              ),
+              const SizedBox(width: 8),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Observation Data View',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                  ),
+                  Text(
+                    'Switch between Automatic Weather Stations (AWS) and Manual Observations',
+                    style: TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              buildChip(
+                value: 'ALL',
+                label: 'All Stations',
+                icon: Icons.public,
+                count: totalCount,
+                activeColor: const Color(0xFF0F172A),
+              ),
+              buildChip(
+                value: 'AWS',
+                label: 'AWS Data',
+                icon: Icons.cell_tower,
+                count: awsCount,
+                activeColor: const Color(0xFF0284C7),
+              ),
+              buildChip(
+                value: 'MANUAL',
+                label: 'Manual Observations',
+                icon: Icons.person_pin_circle,
+                count: manualCount,
+                activeColor: const Color(0xFF0D9488),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = Provider.of<KsdmaStateService>(context);
 
-    final allStations = state.approvedStations.isNotEmpty ? state.approvedStations : state.stations;
+    final baseStations = state.approvedStations.isNotEmpty ? state.approvedStations : state.stations;
+    final totalAwsCount = baseStations.where((s) => s.category == StationCategory.aws || s.instrumentType == InstrumentType.awsAutomaticStation).length;
+    final totalManualCount = baseStations.length - totalAwsCount;
+    final allStations = baseStations.where(state.matchesStationCategory).toList();
 
     // Left column specific filtering (applied via left header filter bar):
     final leftActiveStations = allStations.where((s) {
@@ -1147,6 +1293,10 @@ class _KsdmaPublicDashboardViewState extends State<KsdmaPublicDashboardView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Observation Source Toggle Bar (All / AWS / Manual)
+              _buildStationCategoryToggleBar(state, baseStations.length, totalAwsCount, totalManualCount, isMobile),
+              const SizedBox(height: 14),
+
               // 1. Main 3-Column Desktop Grid / Vertical Mobile Flow
               if (isDesktop) ...[
                 Row(
@@ -1254,7 +1404,11 @@ class _KsdmaPublicDashboardViewState extends State<KsdmaPublicDashboardView> {
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
                     ),
                     Text(
-                      _appliedDistrict == 'All Districts' ? "Kerala's citizen weather network at a glance" : "$_appliedDistrict citizen weather network at a glance",
+                      state.selectedStationCategory == 'AWS'
+                          ? (_appliedDistrict == 'All Districts' ? "Kerala's AWS telemetry network at a glance" : "$_appliedDistrict AWS telemetry network at a glance")
+                          : state.selectedStationCategory == 'MANUAL'
+                              ? (_appliedDistrict == 'All Districts' ? "Kerala's manual observation network at a glance" : "$_appliedDistrict manual observation network at a glance")
+                              : (_appliedDistrict == 'All Districts' ? "Kerala's citizen & AWS weather network at a glance" : "$_appliedDistrict weather network at a glance"),
                       style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
                     ),
                   ],
@@ -2985,7 +3139,7 @@ class _KsdmaPublicDashboardViewState extends State<KsdmaPublicDashboardView> {
                 // Paginated Table Rows
                 Column(
                   children: pageDistricts.map((dist) {
-                    final distStations = state.stations.where((s) => KeralaAdminData.matchDistrict(s.district, dist)).toList();
+                    final distStations = activeStations.where((s) => KeralaAdminData.matchDistrict(s.district, dist)).toList();
 
                     if (_activeDeltaTab == 'Temperature') {
                       double todayMax = 0.0;
