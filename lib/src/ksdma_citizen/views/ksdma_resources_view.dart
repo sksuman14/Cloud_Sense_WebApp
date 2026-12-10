@@ -371,12 +371,12 @@ class KsdmaResourcesView extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Observer Training Resources & Manuals',
+                            'Observer Training Resources',
                             style: TextStyle(fontSize: isMobile ? 16 : 22, fontWeight: FontWeight.bold, color: Colors.white),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Standardized IMD Procedures, Video Tutorials & Printable PDF Manuals',
+                            'Standardized IMD Procedures & Video Tutorials',
                             style: TextStyle(color: Colors.white70, fontSize: isMobile ? 10 : 13),
                           ),
                         ],
@@ -392,7 +392,7 @@ class KsdmaResourcesView extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('1. IMD Standard Protocol Video Tutorials', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
+                  const Text('IMD Standard Protocol Video Tutorials', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
