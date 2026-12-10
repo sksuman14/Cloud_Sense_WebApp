@@ -415,19 +415,51 @@ class _QualityDiagnosticsPageState extends State<QualityDiagnosticsPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('LATEST OVERALL STATUS',
-                      style: TextStyle(
-                          color: Colors.grey,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1)),
-                  const SizedBox(height: 4),
-                  _buildFlagBadge(latest.overallFlag),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('LATEST OVERALL STATUS',
+                        style: TextStyle(
+                            color: Colors.grey,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1)),
+                    const SizedBox(height: 4),
+                    Builder(builder: (_) {
+                      DateTime? lastTime;
+                      try {
+                        lastTime = DateFormat("yyyy-MM-dd HH:mm:ss")
+                            .parse(latest.timestamp);
+                      } catch (_) {}
+                      final isStale = lastTime != null &&
+                          DateTime.now().difference(lastTime).inHours >= 2;
+                      if (!isStale) {
+                        return _buildFlagBadge(latest.overallFlag);
+                      }
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.redAccent.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: Colors.redAccent.withOpacity(0.35)),
+                        ),
+                        child: Text(
+                          'No data since ${DateFormat('dd MMM, HH:mm').format(lastTime)}',
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
