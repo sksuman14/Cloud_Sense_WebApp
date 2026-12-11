@@ -15,6 +15,9 @@ import 'ksdma_resources_view.dart';
 import 'ksdma_auth_modal.dart';
 
 class KsdmaPortalMainPage extends StatefulWidget {
+  static int _activeInstanceCount = 0;
+  static bool get isCurrentlyActive => _activeInstanceCount > 0;
+
   final int initialMenuIndex;
   final VoidCallback? onLogout;
 
@@ -34,6 +37,7 @@ class _KsdmaPortalMainPageState extends State<KsdmaPortalMainPage> with WidgetsB
   @override
   void initState() {
     super.initState();
+    KsdmaPortalMainPage._activeInstanceCount++;
     WidgetsBinding.instance.addObserver(this);
     _activeMenuIndex = widget.initialMenuIndex;
     if (widget.initialMenuIndex != 0) {
@@ -43,6 +47,8 @@ class _KsdmaPortalMainPageState extends State<KsdmaPortalMainPage> with WidgetsB
 
   @override
   void dispose() {
+    KsdmaPortalMainPage._activeInstanceCount =
+        (KsdmaPortalMainPage._activeInstanceCount - 1).clamp(0, 999);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

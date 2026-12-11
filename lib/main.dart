@@ -721,7 +721,10 @@ Future<void> _initBackgroundServices() async {
       final body = message.notification?.body ?? message.data['body']?.toString() ?? '';
       final severity = (message.data['severity'] ?? '').toString().toUpperCase();
       final navContext = appNavigatorKey.currentContext;
-      if (navContext != null && navContext.mounted) {
+      const keralaRoutes = {'/ksdma', '/citizen-weather', '/kerala-weather'};
+      final isOnKeralaPage = KsdmaPortalMainPage.isCurrentlyActive ||
+          (kIsWeb && keralaRoutes.contains(Uri.base.path));
+      if (!isOnKeralaPage && navContext != null && navContext.mounted) {
         final bg = severity == 'CRITICAL'
             ? const Color(0xFFEF4444)
             : (severity == 'WARNING' ? const Color(0xFFF59E0B) : const Color(0xFF0284C7));

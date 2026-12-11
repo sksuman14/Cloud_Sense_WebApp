@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:universal_html/html.dart' as html;
 import 'package:flutter/material.dart';
@@ -43,12 +44,27 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
   late final TextEditingController _photoUrlController;
 
   final MapController _mapController = MapController();
+  Timer? _coordSyncTimer;
   bool _isMapSatellite = false;
   bool _isLocatingGPS = false;
   Uint8List? _selectedPhotoBytes;
   String? _selectedPhotoContentType;
   String? _selectedPhotoName;
   bool _isSubmitting = false;
+
+  void _onManualCoordChanged(String _) {
+    _coordSyncTimer?.cancel();
+    _coordSyncTimer = Timer(const Duration(milliseconds: 700), () {
+      if (!mounted) return;
+      final lat = double.tryParse(_latController.text.trim());
+      final lng = double.tryParse(_lngController.text.trim());
+      if (lat == null || lng == null) return;
+      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
+
+      _mapController.move(LatLng(lat, lng), _mapController.camera.zoom);
+      _syncPostGISLocation(showToast: false);
+    });
+  }
 
   void _onMapTapped(LatLng point) {
     final state = Provider.of<KsdmaStateService>(context, listen: false);
@@ -60,16 +76,17 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
       if (_districtController.text != nearestDist) {
         _districtController.text = nearestDist;
         final taluks = state.getTaluksForDistrict(nearestDist);
-        if (taluks.isNotEmpty && !taluks.contains(_talukController.text)) {
+        if (taluks.isNotEmpty) {
           _talukController.text = taluks.first;
         }
         final gps = state.getPanchayatsForTaluk(nearestDist, _talukController.text);
-        if (gps.isNotEmpty && !gps.contains(_gpController.text)) {
+        if (gps.isNotEmpty) {
           _gpController.text = gps.first;
           _villageController.text = gps.first;
         }
       }
     });
+    _syncPostGISLocation(showToast: false);
   }
 
   Future<void> _autoDetectGPSLocation() async {
@@ -96,11 +113,13 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
     }
   }
 
-  Future<void> _syncPostGISLocation() async {
+  Future<void> _syncPostGISLocation({bool showToast = true}) async {
     final lat = double.tryParse(_latController.text.trim());
     final lng = double.tryParse(_lngController.text.trim());
     if (lat == null || lng == null) {
-      _showError('⚠️ Enter valid Latitude and Longitude to sync PostGIS!');
+      if (showToast) {
+        _showError('⚠️ Enter valid Latitude and Longitude to sync PostGIS!');
+      }
       return;
     }
 
@@ -109,9 +128,9 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
       final geoRes = await api.reverseGeocodeLocation(lat, lng);
 
       if (geoRes != null) {
-        final dist = geoRes['district'] ?? '';
-        final taluk = geoRes['taluk'] ?? '';
-        final gp = geoRes['grama_panchayat'] ?? '';
+        final dist = (geoRes['district'] ?? '').trim();
+        final taluk = (geoRes['taluk'] ?? '').trim();
+        final gp = (geoRes['grama_panchayat'] ?? '').trim();
 
         if (dist == 'Outside Kerala' || geoRes['is_in_kerala'] == 'false') {
           _showError('⚠️ Coordinates (${lat.toStringAsFixed(4)}°N, ${lng.toStringAsFixed(4)}°E) lie outside Kerala state boundaries!');
@@ -121,18 +140,33 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
         if (!mounted) return;
         final state = Provider.of<KsdmaStateService>(context, listen: false);
         final districts = state.districtNames.isNotEmpty ? state.districtNames : KeralaAdminData.getDistricts();
-        if (districts.contains(dist)) {
+        final matchedDist = districts.firstWhere(
+          (d) => d.toLowerCase() == dist.toLowerCase(),
+          orElse: () => '',
+        );
+
+        if (matchedDist.isNotEmpty) {
           setState(() {
-            _districtController.text = dist;
-            final taluks = state.getTaluksForDistrict(dist);
-            if (taluks.contains(taluk)) {
-              _talukController.text = taluk;
+            _districtController.text = matchedDist;
+            final taluks = state.getTaluksForDistrict(matchedDist);
+            final matchedTaluk = taluks.firstWhere(
+              (t) => t.toLowerCase() == taluk.toLowerCase(),
+              orElse: () => '',
+            );
+            if (matchedTaluk.isNotEmpty) {
+              _talukController.text = matchedTaluk;
             } else if (taluks.isNotEmpty) {
               _talukController.text = taluks.first;
             }
 
-            final gps = state.getPanchayatsForTaluk(dist, _talukController.text);
-            if (gps.contains(gp)) {
+            final gps = state.getPanchayatsForTaluk(matchedDist, _talukController.text);
+            final matchedGp = gps.firstWhere(
+              (g) => g.toLowerCase() == gp.toLowerCase(),
+              orElse: () => '',
+            );
+            if (matchedGp.isNotEmpty) {
+              _gpController.text = matchedGp;
+            } else if (gp.isNotEmpty) {
               _gpController.text = gp;
             } else if (gps.isNotEmpty) {
               _gpController.text = gps.first;
@@ -142,9 +176,13 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
         }
       }
 
-      _showToast('⚡ PostGIS Dynamic Geolocation Sync: ${_districtController.text} → ${_talukController.text} → ${_gpController.text}');
+      if (showToast) {
+        _showToast('⚡ PostGIS Dynamic Geolocation Sync: ${_districtController.text} → ${_talukController.text} → ${_gpController.text}');
+      }
     } catch (e) {
-      _showError('PostGIS Sync Error: $e');
+      if (showToast) {
+        _showError('PostGIS Sync Error: $e');
+      }
     }
   }
 
@@ -300,6 +338,7 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
 
   @override
   void dispose() {
+    _coordSyncTimer?.cancel();
     _nicknameController.dispose();
     _makeModelController.dispose();
     _dateController.dispose();
@@ -863,8 +902,8 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
         // Row 3: Latitude, Longitude Inputs
         _buildFieldPair(
           isMobile,
-          _buildTextField('Latitude (°N) *', _latController, hint: 'e.g. 11.2588'),
-          _buildTextField('Longitude (°E) *', _lngController, hint: 'e.g. 75.7804'),
+          _buildTextField('Latitude (°N) *', _latController, hint: 'e.g. 11.2588', onChanged: _onManualCoordChanged),
+          _buildTextField('Longitude (°E) *', _lngController, hint: 'e.g. 75.7804', onChanged: _onManualCoordChanged),
         ),
         const SizedBox(height: 14),
 
@@ -1502,6 +1541,7 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
     String? hint,
     IconData? suffixIcon,
     VoidCallback? onTap,
+    ValueChanged<String>? onChanged,
     bool readOnly = false,
   }) {
     return Column(
@@ -1515,6 +1555,7 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
             controller: controller,
             readOnly: readOnly,
             onTap: onTap,
+            onChanged: onChanged,
             style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A), fontWeight: FontWeight.bold),
             decoration: InputDecoration(
               filled: true,
