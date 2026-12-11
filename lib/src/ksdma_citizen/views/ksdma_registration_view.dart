@@ -47,6 +47,7 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
   Timer? _coordSyncTimer;
   bool _isMapSatellite = false;
   bool _isLocatingGPS = false;
+  bool _isOutsideKerala = false;
   Uint8List? _selectedPhotoBytes;
   String? _selectedPhotoContentType;
   String? _selectedPhotoName;
@@ -68,10 +69,25 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
 
   void _onMapTapped(LatLng point) {
     final state = Provider.of<KsdmaStateService>(context, listen: false);
+    final inKeralaBounds = point.latitude >= 8.0 &&
+        point.latitude <= 13.1 &&
+        point.longitude >= 74.5 &&
+        point.longitude <= 77.8;
+
     setState(() {
       _latController.text = point.latitude.toStringAsFixed(4);
       _lngController.text = point.longitude.toStringAsFixed(4);
 
+      if (!inKeralaBounds) {
+        _isOutsideKerala = true;
+        _districtController.text = '';
+        _talukController.text = '';
+        _gpController.text = '';
+        _villageController.text = '';
+        return;
+      }
+
+      _isOutsideKerala = false;
       final nearestDist = state.findNearestDistrictFromDb(point.latitude, point.longitude);
       if (_districtController.text != nearestDist) {
         _districtController.text = nearestDist;
@@ -86,7 +102,11 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
         }
       }
     });
-    _syncPostGISLocation(showToast: false);
+    if (inKeralaBounds) {
+      _syncPostGISLocation(showToast: false);
+    } else {
+      _showError('⚠️ Coordinates (${point.latitude.toStringAsFixed(4)}°N, ${point.longitude.toStringAsFixed(4)}°E) lie outside Kerala state boundaries!');
+    }
   }
 
   Future<void> _autoDetectGPSLocation() async {
@@ -133,6 +153,15 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
         final gp = (geoRes['grama_panchayat'] ?? '').trim();
 
         if (dist == 'Outside Kerala' || geoRes['is_in_kerala'] == 'false') {
+          if (mounted) {
+            setState(() {
+              _isOutsideKerala = true;
+              _districtController.text = '';
+              _talukController.text = '';
+              _gpController.text = '';
+              _villageController.text = '';
+            });
+          }
           _showError('⚠️ Coordinates (${lat.toStringAsFixed(4)}°N, ${lng.toStringAsFixed(4)}°E) lie outside Kerala state boundaries!');
           return;
         }
@@ -147,6 +176,7 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
 
         if (matchedDist.isNotEmpty) {
           setState(() {
+            _isOutsideKerala = false;
             _districtController.text = matchedDist;
             final taluks = state.getTaluksForDistrict(matchedDist);
             final matchedTaluk = taluks.firstWhere(
@@ -740,22 +770,27 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
     final state = Provider.of<KsdmaStateService>(context);
     final districtOptions = state.districtNames;
 
-    if (_districtController.text.isEmpty || !districtOptions.contains(_districtController.text)) {
-      _districtController.text = districtOptions.isNotEmpty ? districtOptions.first : '';
+    if (!_isOutsideKerala) {
+      if (_districtController.text.isEmpty || !districtOptions.contains(_districtController.text)) {
+        _districtController.text = districtOptions.isNotEmpty ? districtOptions.first : '';
+      }
     }
 
-    final talukOptions = state.getTaluksForDistrict(_districtController.text);
-    if (_talukController.text.isEmpty || !talukOptions.contains(_talukController.text)) {
-      _talukController.text = talukOptions.isNotEmpty ? talukOptions.first : '';
+    final talukOptions = _isOutsideKerala ? <String>[] : state.getTaluksForDistrict(_districtController.text);
+    if (!_isOutsideKerala) {
+      if (_talukController.text.isEmpty || !talukOptions.contains(_talukController.text)) {
+        _talukController.text = talukOptions.isNotEmpty ? talukOptions.first : '';
+      }
     }
 
-    final gpOptions = state.getPanchayatsForTaluk(_districtController.text, _talukController.text);
-    if (_gpController.text.isEmpty || !gpOptions.contains(_gpController.text)) {
-      _gpController.text = gpOptions.isNotEmpty ? gpOptions.first : '';
-    }
-
-    if (_villageController.text.isEmpty) {
-      _villageController.text = _gpController.text;
+    final gpOptions = _isOutsideKerala ? <String>[] : state.getPanchayatsForTaluk(_districtController.text, _talukController.text);
+    if (!_isOutsideKerala) {
+      if (_gpController.text.isEmpty || !gpOptions.contains(_gpController.text)) {
+        _gpController.text = gpOptions.isNotEmpty ? gpOptions.first : '';
+      }
+      if (_villageController.text.isEmpty) {
+        _villageController.text = _gpController.text;
+      }
     }
 
     return Column(
@@ -768,11 +803,18 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: const Color(0xFFDCFCE7),
+                color: _isOutsideKerala ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7),
                 borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: const Color(0xFF86EFAC)),
+                border: Border.all(color: _isOutsideKerala ? const Color(0xFFFCA5A5) : const Color(0xFF86EFAC)),
               ),
-              child: const Text('✓ Kerala Boundary Verified', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF16A34A))),
+              child: Text(
+                _isOutsideKerala ? '⚠ Outside Kerala Boundaries' : '✓ Kerala Boundary Verified',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: _isOutsideKerala ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
+                ),
+              ),
             ),
           ],
         ),
@@ -794,7 +836,8 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
                   border: Border.all(color: const Color(0xFFCBD5E1)),
                 ),
                 child: DropdownButton<String>(
-                  value: districtOptions.contains(_districtController.text) ? _districtController.text : districtOptions.first,
+                  value: districtOptions.contains(_districtController.text) ? _districtController.text : null,
+                  hint: const Text('Outside Kerala — Select District', style: TextStyle(fontSize: 12, color: Color(0xFFDC2626))),
                   isExpanded: true,
                   dropdownColor: Colors.white,
                   underline: const SizedBox(),
@@ -803,6 +846,7 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
                   onChanged: (v) {
                     if (v != null) {
                       setState(() {
+                        _isOutsideKerala = false;
                         _districtController.text = v;
                         final newTaluks = state.getTaluksForDistrict(v);
                         _talukController.text = newTaluks.isNotEmpty ? newTaluks.first : '';
@@ -834,7 +878,11 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
                   border: Border.all(color: const Color(0xFFCBD5E1)),
                 ),
                 child: DropdownButton<String>(
-                  value: talukOptions.contains(_talukController.text) ? _talukController.text : (talukOptions.isNotEmpty ? talukOptions.first : null),
+                  value: talukOptions.contains(_talukController.text) ? _talukController.text : null,
+                  hint: Text(
+                    _isOutsideKerala ? 'Outside Kerala' : 'Select Taluk',
+                    style: TextStyle(fontSize: 12, color: _isOutsideKerala ? const Color(0xFFDC2626) : const Color(0xFF94A3B8)),
+                  ),
                   isExpanded: true,
                   dropdownColor: Colors.white,
                   underline: const SizedBox(),
@@ -899,11 +947,11 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
         ),
         const SizedBox(height: 12),
 
-        // Row 3: Latitude, Longitude Inputs
+        // Row 3: Latitude, Longitude Inputs (Read-Only: set via Map Pin or Auto-Detect GPS)
         _buildFieldPair(
           isMobile,
-          _buildTextField('Latitude (°N) *', _latController, hint: 'e.g. 11.2588', onChanged: _onManualCoordChanged),
-          _buildTextField('Longitude (°E) *', _lngController, hint: 'e.g. 75.7804', onChanged: _onManualCoordChanged),
+          _buildTextField('Latitude (°N) *', _latController, hint: 'e.g. 11.2588', readOnly: true),
+          _buildTextField('Longitude (°E) *', _lngController, hint: 'e.g. 75.7804', readOnly: true),
         ),
         const SizedBox(height: 14),
 
