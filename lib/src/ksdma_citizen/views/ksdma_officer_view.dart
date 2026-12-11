@@ -11,6 +11,7 @@ import '../models/ksdma_models.dart';
 import '../theme/ksdma_theme.dart';
 import '../../utils/api_keys.dart';
 import 'package:cloud_sense_webapp/src/utils/DeleteDevice.dart';
+import 'ksdma_bulk_upload_card.dart';
 
 class KsdmaOfficerView extends StatefulWidget {
   const KsdmaOfficerView({super.key});
@@ -342,13 +343,28 @@ class _KsdmaOfficerViewState extends State<KsdmaOfficerView> {
           LayoutBuilder(
             builder: (context, constraints) {
               final bool isWide = constraints.maxWidth >= 900;
+              const bulkUploadCard = KsdmaBulkUploadCard(
+                title: 'Bulk Data Upload (Department / Multi-Station Excel & CSV)',
+                subtitle:
+                    'Upload daily observations for multiple monitoring stations (e.g. 60+ department stations) in a single Excel (.xlsx) or CSV file.',
+              );
+
               return isWide
                   ? Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(flex: 3, child: _buildTableCard(state, filteredTableStations)),
                         const SizedBox(width: 16),
-                        Expanded(flex: 2, child: _buildExportPanel(state)),
+                        Expanded(
+                          flex: 2,
+                          child: Column(
+                            children: [
+                              _buildExportPanel(state),
+                              const SizedBox(height: 16),
+                              bulkUploadCard,
+                            ],
+                          ),
+                        ),
                       ],
                     )
                   : Column(
@@ -356,6 +372,8 @@ class _KsdmaOfficerViewState extends State<KsdmaOfficerView> {
                         _buildTableCard(state, filteredTableStations),
                         const SizedBox(height: 16),
                         _buildExportPanel(state),
+                        const SizedBox(height: 16),
+                        bulkUploadCard,
                       ],
                     );
             },

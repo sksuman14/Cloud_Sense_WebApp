@@ -244,6 +244,8 @@ class KsdmaStateService extends ChangeNotifier {
     final pSet = _boundaries
         .where((b) {
           final bType = (b['boundary_type'] ?? '').toString().trim().toLowerCase();
+          if (bType == 'district' || bType == 'taluk') return false;
+
           final bDist = (b['district_name'] ?? '').toString().trim().toLowerCase();
           final bTaluk = (b['taluk_name'] ?? '').toString().trim().toLowerCase();
           final pName = (b['panchayat_name'] ?? b['name'] ?? '').toString().trim();

@@ -160,6 +160,8 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
                 : gpOptions.where((g) => g.toLowerCase().contains(query.toLowerCase())).toList();
 
             return Dialog(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               child: Container(
                 width: 420,
@@ -178,7 +180,7 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close, size: 20),
+                          icon: const Icon(Icons.close, size: 20, color: Color(0xFF475569)),
                           onPressed: () => Navigator.pop(dialogCtx),
                         ),
                       ],
@@ -186,13 +188,27 @@ class _KsdmaRegistrationViewState extends State<KsdmaRegistrationView> {
                     const SizedBox(height: 8),
                     TextField(
                       autofocus: true,
+                      style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
                       decoration: InputDecoration(
                         hintText: 'Search Grama Panchayat...',
                         hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
-                        prefixIcon: const Icon(Icons.search, size: 18),
+                        prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF64748B)),
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Color(0xFF0284C7), width: 1.5),
+                        ),
                       ),
                       onChanged: (val) => setDialogState(() => query = val.trim()),
                     ),

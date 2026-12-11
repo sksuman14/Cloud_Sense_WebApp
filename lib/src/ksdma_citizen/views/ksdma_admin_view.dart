@@ -1,10 +1,11 @@
-// ignore: deprecated_member_use
+﻿// ignore: deprecated_member_use
 import 'package:universal_html/html.dart' as html;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/ksdma_state_service.dart';
 import '../models/ksdma_models.dart';
 import 'package:cloud_sense_webapp/src/utils/DeleteDevice.dart';
+import 'ksdma_bulk_upload_card.dart';
 
 class KsdmaAdminView extends StatefulWidget {
   const KsdmaAdminView({super.key});
@@ -20,11 +21,6 @@ class _KsdmaAdminViewState extends State<KsdmaAdminView> {
 
   String _pendingSearchQuery = '';
   final TextEditingController _pendingSearchTextController = TextEditingController();
-
-  String? _selectedUploadStationId;
-  String? _selectedFileName;
-  String? _uploadedCsvContent;
-  bool _isProcessingUpload = false;
 
   @override
   void initState() {
@@ -153,7 +149,7 @@ class _KsdmaAdminViewState extends State<KsdmaAdminView> {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Approvals, bulk uploads and data quality — not data entry.',
+                'Approvals, bulk uploads and data quality â€” not data entry.',
                 style: TextStyle(
                   fontSize: 13,
                   color: Color(0xFF64748B),
@@ -193,7 +189,7 @@ class _KsdmaAdminViewState extends State<KsdmaAdminView> {
               if (isMobile) ...[
                 _buildPendingRegistrationsCard(state, pending),
                 const SizedBox(height: 20),
-                _buildBulkUploadCard(state),
+                const KsdmaBulkUploadCard(),
                 const SizedBox(height: 20),
                 _buildDataModerationCard(state),
               ] else ...[
@@ -209,7 +205,7 @@ class _KsdmaAdminViewState extends State<KsdmaAdminView> {
                       flex: 4,
                       child: Column(
                         children: [
-                          _buildBulkUploadCard(state),
+                          const KsdmaBulkUploadCard(),
                           const SizedBox(height: 18),
                           _buildDataModerationCard(state),
                         ],
@@ -303,6 +299,7 @@ class _KsdmaAdminViewState extends State<KsdmaAdminView> {
                 s.district.toLowerCase().contains(q) ||
                 s.taluk.toLowerCase().contains(q) ||
                 s.gramaPanchayat.toLowerCase().contains(q) ||
+                s.village.toLowerCase().contains(q) ||
                 s.instrumentType.displayName.toLowerCase().contains(q);
           }).toList();
 
@@ -356,7 +353,7 @@ class _KsdmaAdminViewState extends State<KsdmaAdminView> {
                         controller: _pendingSearchTextController,
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
                         decoration: const InputDecoration(
-                          hintText: '🔍 Search pending registrations by ID, applicant name, location...',
+                          hintText: 'ðŸ” Search pending registrations by ID, applicant name, location...',
                           hintStyle: TextStyle(fontSize: 11, color: Colors.grey, fontWeight: FontWeight.normal),
                           border: InputBorder.none,
                           isDense: true,
@@ -420,6 +417,10 @@ class _KsdmaAdminViewState extends State<KsdmaAdminView> {
                   columns: const [
                     DataColumn(label: Text('NAME', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF64748B)))),
                     DataColumn(label: Text('DISTRICT', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF64748B)))),
+                    DataColumn(label: Text('GRAM PANCHAYAT', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF64748B)))),
+                    DataColumn(label: Text('VILLAGE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF64748B)))),
+                    DataColumn(label: Text('LATITUDE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF64748B)))),
+                    DataColumn(label: Text('LONGITUDE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF64748B)))),
                     DataColumn(label: Text('INSTRUMENT', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF64748B)))),
                     DataColumn(label: Text('SUBMITTED', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF64748B)))),
                     DataColumn(label: Text('ACTIONS', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF64748B)))),
@@ -459,7 +460,7 @@ class _KsdmaAdminViewState extends State<KsdmaAdminView> {
                                     children: [
                                       Text(station.stationId, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
                                       if (station.measurementLocation.isNotEmpty && station.measurementLocation != 'Site' && station.measurementLocation != 'Main Site') ...[
-                                        Text(' • ${station.measurementLocation}', style: const TextStyle(fontSize: 10, color: Color(0xFF475569), fontWeight: FontWeight.w600)),
+                                        Text(' â€¢ ${station.measurementLocation}', style: const TextStyle(fontSize: 10, color: Color(0xFF475569), fontWeight: FontWeight.w600)),
                                       ],
                                     ],
                                   ),
@@ -469,6 +470,10 @@ class _KsdmaAdminViewState extends State<KsdmaAdminView> {
                           ),
                         ),
                         DataCell(Text(station.district, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF334155)))),
+                        DataCell(Text(station.gramaPanchayat.isNotEmpty ? station.gramaPanchayat : '-', style: const TextStyle(fontSize: 12, color: Color(0xFF334155)))),
+                        DataCell(Text(station.village.isNotEmpty ? station.village : '-', style: const TextStyle(fontSize: 12, color: Color(0xFF334155)))),
+                        DataCell(Text(station.latitude.toStringAsFixed(5), style: const TextStyle(fontSize: 11.5, fontFamily: 'monospace', color: Color(0xFF334155)))),
+                        DataCell(Text(station.longitude.toStringAsFixed(5), style: const TextStyle(fontSize: 11.5, fontFamily: 'monospace', color: Color(0xFF334155)))),
                         DataCell(Text(station.instrumentType.displayName, style: const TextStyle(fontSize: 12, color: Color(0xFF334155)))),
                         DataCell(Text(submittedDateStr, style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)))),
                         DataCell(
@@ -547,611 +552,6 @@ class _KsdmaAdminViewState extends State<KsdmaAdminView> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildBulkUploadCard(KsdmaStateService state) {
-    // 1. Filter out AWS stations & Rejected/Pending stations — only show Approved Active volunteer stations
-    final volunteerStations = state.stations
-        .where((s) => !s.stationId.startsWith('WS_') && s.category != StationCategory.aws && s.approvalStatus == ApprovalStatus.approved)
-        .toList();
-
-    if (_selectedUploadStationId == null || !volunteerStations.any((s) => s.stationId == _selectedUploadStationId)) {
-      if (volunteerStations.isNotEmpty) {
-        _selectedUploadStationId = volunteerStations.first.stationId;
-      }
-    }
-
-    final KsdmaStation? targetStation = volunteerStations.isNotEmpty
-        ? volunteerStations.firstWhere(
-            (s) => s.stationId == _selectedUploadStationId,
-            orElse: () => volunteerStations.first,
-          )
-        : null;
-
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(18.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.upload_file, color: Color(0xFFD97706), size: 20),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'Bulk upload (WhatsApp / Volunteer Data)',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A),
-                    ),
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: () => _showCsvGuideDialog(context),
-                  icon: const Icon(Icons.help_outline, size: 16, color: Color(0xFFD97706)),
-                  label: const Text(
-                    'Upload Guide',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFD97706)),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Select a registered volunteer station to import historical CSV/Excel data with strict instrument & sanity validation.',
-              style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 14),
-
-            // Dropdown to pick Target Volunteer Station
-            const Text('Select Target Volunteer Device / Station:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF1E293B))),
-            const SizedBox(height: 6),
-            DropdownButtonFormField<String>(
-              value: volunteerStations.any((s) => s.stationId == _selectedUploadStationId) ? _selectedUploadStationId : (volunteerStations.isNotEmpty ? volunteerStations.first.stationId : null),
-              dropdownColor: Colors.white,
-              style: const TextStyle(color: Color(0xFF0F172A), fontSize: 12.5, fontWeight: FontWeight.bold),
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: const Color(0xFFF8FAFC),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFD97706))),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              ),
-              isExpanded: true,
-              items: volunteerStations.map((stn) {
-                final userPart = stn.ownerName.isNotEmpty ? stn.ownerName : 'Volunteer';
-                final locName = (stn.measurementLocation.isNotEmpty && stn.measurementLocation != 'Site' && stn.measurementLocation != 'Main Site')
-                    ? ' — ${stn.measurementLocation}'
-                    : '';
-                return DropdownMenuItem(
-                  value: stn.stationId,
-                  child: Text(
-                    '$userPart | ${stn.stationId}$locName • ${stn.instrumentType.displayName} (${stn.district})',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                );
-              }).toList(),
-              onChanged: (val) {
-                if (val != null) setState(() => _selectedUploadStationId = val);
-              },
-            ),
-
-            const SizedBox(height: 14),
-
-            // Dashed Drag & Drop Container
-            InkWell(
-              onTap: targetStation != null
-                  ? () => _pickAndReadFile(targetStation)
-                  : () {
-                      _showToast('Please select an active volunteer station first.', isError: true);
-                    },
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: _selectedFileName != null ? const Color(0xFFF0FDF4) : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: _selectedFileName != null ? const Color(0xFF16A34A) : const Color(0xFFCBD5E1),
-                    width: 1.5,
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    Icon(
-                      _selectedFileName != null ? Icons.task_alt : Icons.cloud_upload_outlined,
-                      size: 34,
-                      color: _selectedFileName != null ? const Color(0xFF16A34A) : const Color(0xFF64748B),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _selectedFileName ?? 'Drop CSV/Excel file or tap to choose file',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: _selectedFileName != null ? const Color(0xFF15803D) : const Color(0xFF475569),
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    if (_selectedFileName != null)
-                      const Text(
-                        'Tap again to change file',
-                        style: TextStyle(fontSize: 10, color: Color(0xFF166534)),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            SizedBox(
-              width: double.infinity,
-              height: 42,
-              child: ElevatedButton.icon(
-                onPressed: (_isProcessingUpload || targetStation == null)
-                    ? null
-                    : () => _processAndSubmitCsv(state, targetStation),
-                icon: _isProcessingUpload
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.file_upload, size: 18),
-                label: Text(
-                  _isProcessingUpload ? 'Validating & Uploading...' : 'Validate & Upload Dataset',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFD97706),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _pickAndReadFile(KsdmaStation targetStation) {
-    try {
-      final uploadInput = html.FileUploadInputElement()..accept = '.csv,.txt,.xlsx';
-      uploadInput.click();
-
-      uploadInput.onChange.listen((e) {
-        final files = uploadInput.files;
-        if (files != null && files.isNotEmpty) {
-          final file = files[0];
-          final reader = html.FileReader();
-          reader.readAsText(file);
-          reader.onLoadEnd.listen((e) {
-            final content = reader.result as String;
-            setState(() {
-              _selectedFileName = file.name;
-              _uploadedCsvContent = content;
-            });
-            _showToast('File "${file.name}" loaded successfully! Ready for validation & upload.');
-          });
-        }
-      });
-    } catch (e) {
-      debugPrint('File picker notice: $e');
-    }
-  }
-
-  Future<void> _processAndSubmitCsv(KsdmaStateService state, KsdmaStation targetStation) async {
-    if (_uploadedCsvContent == null || _uploadedCsvContent!.trim().isEmpty) {
-      _showToast('Please choose a CSV/Excel file first before tapping Upload.', isError: true);
-      return;
-    }
-
-    setState(() => _isProcessingUpload = true);
-
-    try {
-      if (targetStation.approvalStatus != ApprovalStatus.approved) {
-        throw Exception('Operation Blocked: Station "${targetStation.stationId}" is REJECTED or Pending. Data upload is strictly restricted to Active Approved Stations only.');
-      }
-
-      String content = _uploadedCsvContent!.replaceAll('\uFEFF', '').replaceAll('\u200B', '').trim();
-
-      // 1. Binary Excel File Detector (.xlsx / .xls)
-      if (content.startsWith('PK\x03\x04') || content.startsWith('PK')) {
-        throw Exception('File Format Error: You uploaded a raw binary Excel (.xlsx) file. Please save or export your sheet as "CSV (Comma delimited) (*.csv)" in Excel before uploading.');
-      }
-
-      final lines = content.split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).toList();
-      if (lines.isEmpty) {
-        throw Exception('CSV file is empty!');
-      }
-
-      // 2. Delimiter Auto-Detection (Comma, Semicolon, Tab, Pipe)
-      String detectDelimiter(String sampleLine) {
-        if (sampleLine.contains('\t')) return '\t';
-        if (sampleLine.contains(';')) return ';';
-        if (sampleLine.contains('|')) return '|';
-        return ',';
-      }
-
-      final String delimiter = detectDelimiter(lines[0]);
-
-      // Helper for CSV Date Parsing
-      DateTime? parseCsvDate(String raw) {
-        if (raw.trim().isEmpty) return null;
-        final s = raw.trim();
-        final iso = DateTime.tryParse(s);
-        if (iso != null) return iso.toLocal();
-
-        final datePart = s.split(RegExp(r'[\sT]+'))[0];
-        final tokens = datePart.split(RegExp(r'[-/.]'));
-        if (tokens.length == 3) {
-          int? p1 = int.tryParse(tokens[0]);
-          int? p2 = int.tryParse(tokens[1]);
-          int? p3 = int.tryParse(tokens[2]);
-
-          if (p2 == null) {
-            const months = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
-            final monthIdx = months.indexWhere((m) => tokens[1].toLowerCase().startsWith(m));
-            if (monthIdx != -1) p2 = monthIdx + 1;
-          }
-
-          if (p1 != null && p2 != null && p3 != null) {
-            if (p1 > 1000) return DateTime(p1, p2, p3); // YYYY-MM-DD
-            if (p3 > 1000) {
-              if (p2 > 12) return DateTime(p3, p1, p2); // MM/DD/YYYY
-              return DateTime(p3, p2, p1); // DD/MM/YYYY (Indian Standard)
-            }
-            if (p3 < 100) {
-              final fullYear = 2000 + p3;
-              if (p2 > 12) return DateTime(fullYear, p1, p2);
-              return DateTime(fullYear, p2, p1);
-            }
-          }
-        }
-        return null;
-      }
-
-      TimeOfDay parseCsvTime(String raw) {
-        if (raw.trim().isEmpty) return const TimeOfDay(hour: 8, minute: 0);
-        final match = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(raw);
-        if (match != null) {
-          int h = int.tryParse(match.group(1)!) ?? 8;
-          int m = int.tryParse(match.group(2)!) ?? 0;
-          final sLower = raw.toLowerCase();
-          if (sLower.contains('pm') && h < 12) h += 12;
-          if (sLower.contains('am') && h == 12) h = 0;
-          return TimeOfDay(hour: h.clamp(0, 23), minute: m.clamp(0, 59));
-        }
-        return const TimeOfDay(hour: 8, minute: 0);
-      }
-
-      // 3. Identify Columns from Header (Flexible fuzzy matching via .contains)
-      final headerCols = lines[0].split(delimiter).map((c) => c.trim().replaceAll('"', '').replaceAll("'", '').toLowerCase()).toList();
-
-      int stnIdIdx = headerCols.indexWhere((c) => c.contains('station') || c.contains('device') || c.contains('stn') || (c.contains('id') && !c.contains('date') && !c.contains('valid')));
-      int instTypeIdx = headerCols.indexWhere((c) => c.contains('instrument') || (c.contains('type') && !c.contains('boundary') && !c.contains('data')));
-      int dateIdx = headerCols.indexWhere((c) => (c.contains('date') || c.contains('timestamp') || c.contains('day') || c.contains('created') || c.contains('dt') || c.contains('when')) && !c.contains('type') && !c.contains('station') && !c.contains('update'));
-      int timeIdx = headerCols.indexWhere((c) => c.contains('time') && !c.contains('date') && !c.contains('timestamp'));
-      int rainIdx = headerCols.indexWhere((c) => c.contains('rain') || c.contains('precip') || c.contains('rf') || c.contains('fall') || c.contains('val') || c.contains('reading') || c.contains('mm'));
-      int maxTempIdx = headerCols.indexWhere((c) => c.contains('max') || c.contains('maxtemp') || c.contains('tmax') || (c.contains('temp') && !c.contains('min')));
-      int minTempIdx = headerCols.indexWhere((c) => c.contains('min') || c.contains('mintemp') || c.contains('tmin'));
-      int humIdx = headerCols.indexWhere((c) => c.contains('hum') || c.contains('rh') || c.contains('humidity'));
-      int riverIdx = headerCols.indexWhere((c) => c.contains('river') || c.contains('water') || c.contains('level') || c.contains('wl') || c.contains('stage'));
-
-      // 4. Instrument Type Validation Check
-      bool hasRain = rainIdx != -1;
-      bool hasTemp = maxTempIdx != -1 || minTempIdx != -1;
-      bool hasRiver = riverIdx != -1;
-
-      // Check if CSV data matches target station instrument type
-      if (targetStation.instrumentType == InstrumentType.rainGauge) {
-        if (hasRiver || (hasTemp && !hasRain)) {
-          throw Exception('Instrument Mismatch Error: Station "${targetStation.stationId}" is registered as a Rain Gauge. CSV contains River Level or Temperature columns!');
-        }
-      } else if (targetStation.instrumentType == InstrumentType.riverGauge) {
-        if (hasRain || hasTemp) {
-          throw Exception('Instrument Mismatch Error: Station "${targetStation.stationId}" is registered as a River Gauge. CSV contains Rainfall or Temperature columns!');
-        }
-      } else if (targetStation.instrumentType == InstrumentType.maxMinThermometer) {
-        if (hasRain || hasRiver) {
-          throw Exception('Instrument Mismatch Error: Station "${targetStation.stationId}" is registered as a Thermometer. CSV contains Rainfall or River Level columns!');
-        }
-      } else if (targetStation.instrumentType == InstrumentType.hygrometer) {
-        if (hasRain || hasRiver || hasTemp) {
-          throw Exception('Instrument Mismatch Error: Station "${targetStation.stationId}" is registered as a Hygrometer. CSV contains mismatched parameter data!');
-        }
-      }
-
-      final List<KsdmaObservation> parsedObservations = [];
-      final Set<String> seenDatesInCsv = {};
-      final Set<String> duplicateDatesInCsv = {};
-      final Set<String> duplicateDatesInDb = {};
-      int lineNo = 1;
-
-      for (int i = 1; i < lines.length; i++) {
-        lineNo = i + 1;
-        final rawLine = lines[i].trim();
-        if (rawLine.isEmpty) continue;
-
-        final row = rawLine.split(delimiter).map((c) => c.trim().replaceAll('"', '').replaceAll("'", '')).toList();
-
-        // 1. Station ID Validation (CSV DeviceId must match selected target station)
-        KsdmaStation rowStation = targetStation;
-        if (stnIdIdx != -1 && stnIdIdx < row.length) {
-          final rowStnId = row[stnIdIdx].trim();
-          if (rowStnId.isNotEmpty && rowStnId.toLowerCase() != targetStation.stationId.toLowerCase()) {
-            throw Exception('Station Mismatch Error (Row $lineNo): CSV specifies DeviceId "$rowStnId", but you selected station "${targetStation.stationId}" in the dropdown! Please select "${rowStnId}" in the dropdown or update your CSV file.');
-          }
-        }
-
-        // 2. Instrument Type Mismatch Check
-        if (instTypeIdx != -1 && instTypeIdx < row.length) {
-          final rowInstType = row[instTypeIdx].trim().toLowerCase();
-          if (rowInstType.isNotEmpty) {
-            final targetTypeStr = rowStation.instrumentType.displayName.toLowerCase();
-            if (!targetTypeStr.contains(rowInstType) && !rowInstType.contains(targetTypeStr.split(' ')[0])) {
-              throw Exception('Instrument Mismatch Error (Row $lineNo): CSV row specifies Instrument "$rowInstType", but station "${rowStation.stationId}" is registered as "${rowStation.instrumentType.displayName}"!');
-            }
-          }
-        }
-
-        // Extract Date & Time from CSV row
-        String dateStr = dateIdx != -1 && dateIdx < row.length ? row[dateIdx] : '';
-        DateTime? parsedDate = parseCsvDate(dateStr);
-
-        // Fallback: If dateIdx wasn't auto-detected from header, check cells in row
-        if (parsedDate == null) {
-          for (int c = 0; c < row.length; c++) {
-            if (c != stnIdIdx && c != instTypeIdx && c != rainIdx && c != riverIdx && c != maxTempIdx && c != minTempIdx && c != humIdx) {
-              final dt = parseCsvDate(row[c]);
-              if (dt != null) {
-                parsedDate = dt;
-                dateStr = row[c];
-                break;
-              }
-            }
-          }
-        }
-
-        if (parsedDate == null) {
-          throw Exception('Date Error (Row $lineNo): Could not parse date "$dateStr". Every CSV row must contain a valid observation date (e.g. YYYY-MM-DD or DD/MM/YYYY).');
-        }
-
-        DateTime obsDate = parsedDate;
-        String timeStr = timeIdx != -1 && timeIdx < row.length ? row[timeIdx] : dateStr;
-        TimeOfDay obsTime = parseCsvTime(timeStr);
-
-        // Duplicate Date Tracking (Per device/station)
-        final dateKey = "${rowStation.stationId}_${obsDate.year}-${obsDate.month.toString().padLeft(2, '0')}-${obsDate.day.toString().padLeft(2, '0')}";
-        if (seenDatesInCsv.contains(dateKey)) {
-          duplicateDatesInCsv.add("${rowStation.stationId} ($dateKey)");
-        } else {
-          seenDatesInCsv.add(dateKey);
-        }
-
-        final existsInDb = state.observations.any((o) =>
-          !o.isRemoved &&
-          o.stationId.toLowerCase() == rowStation.stationId.toLowerCase() &&
-          o.observationDate.year == obsDate.year &&
-          o.observationDate.month == obsDate.month &&
-          o.observationDate.day == obsDate.day
-        );
-        if (existsInDb) {
-          duplicateDatesInDb.add("${rowStation.stationId} ($dateKey)");
-        }
-
-        // Extract Parameter Values
-        double? rainfall = rainIdx != -1 && rainIdx < row.length ? double.tryParse(row[rainIdx]) : null;
-        double? maxTemp = maxTempIdx != -1 && maxTempIdx < row.length ? double.tryParse(row[maxTempIdx]) : null;
-        double? minTemp = minTempIdx != -1 && minTempIdx < row.length ? double.tryParse(row[minTempIdx]) : null;
-        double? humidity = humIdx != -1 && humIdx < row.length ? double.tryParse(row[humIdx]) : null;
-        double? riverLevel = riverIdx != -1 && riverIdx < row.length ? double.tryParse(row[riverIdx]) : null;
-
-        // Sanity Range Checks
-        if (rainfall != null && (rainfall < 0.0 || rainfall > 500.0)) {
-          throw Exception('Data Sanity Error (Row $lineNo): Rainfall value ($rainfall mm) is unrealistic! Allowed range: 0 to 500 mm.');
-        }
-        if (maxTemp != null && (maxTemp < -5.0 || maxTemp > 50.0)) {
-          throw Exception('Data Sanity Error (Row $lineNo): Max Temperature ($maxTemp °C) is unrealistic! Must be between -5°C and 50°C.');
-        }
-        if (minTemp != null && (minTemp < -5.0 || minTemp > 50.0)) {
-          throw Exception('Data Sanity Error (Row $lineNo): Min Temperature ($minTemp °C) is unrealistic! Must be between -5°C and 50°C.');
-        }
-        if (humidity != null && (humidity < 0.0 || humidity > 100.0)) {
-          throw Exception('Data Sanity Error (Row $lineNo): Humidity ($humidity %) is invalid! Must be between 0% and 100%.');
-        }
-        if (riverLevel != null && (riverLevel < 0.0 || riverLevel > 100.0)) {
-          throw Exception('Data Sanity Error (Row $lineNo): River Level ($riverLevel m) is unrealistic! Must be between 0 and 100 m.');
-        }
-
-        // Instrument Field Guard: Clear mismatched non-null values if present in unexpected columns
-        if (rowStation.instrumentType == InstrumentType.rainGauge) {
-          riverLevel = null; maxTemp = null; minTemp = null; humidity = null;
-        } else if (rowStation.instrumentType == InstrumentType.riverGauge) {
-          rainfall = null; maxTemp = null; minTemp = null; humidity = null;
-        } else if (rowStation.instrumentType == InstrumentType.maxMinThermometer) {
-          rainfall = null; riverLevel = null; humidity = null;
-        } else if (rowStation.instrumentType == InstrumentType.hygrometer) {
-          rainfall = null; riverLevel = null; maxTemp = null; minTemp = null;
-        }
-
-        final obs = KsdmaObservation(
-          observationId: 'OBS_${rowStation.stationId}_${obsDate.year}_${obsDate.month}_${obsDate.day}_${obsTime.hour}_${obsTime.minute}_$i',
-          stationId: rowStation.stationId,
-          submittedByUserId: rowStation.ownerUserId,
-          observationDate: obsDate,
-          observationTime: obsTime,
-          submissionTimestamp: DateTime(obsDate.year, obsDate.month, obsDate.day, obsTime.hour, obsTime.minute),
-          rainfallMm: rainfall,
-          maxTemperatureC: maxTemp,
-          minTemperatureC: minTemp,
-          humidityPercent: humidity,
-          riverWaterLevelM: riverLevel,
-          source: 'BULK_CSV_UPLOAD',
-        );
-
-        parsedObservations.add(obs);
-      }
-
-      if (parsedObservations.isEmpty) {
-        throw Exception('No valid data rows found in CSV!');
-      }
-
-      // STRICT DUPLICATE DATE GUARD: Cancel upload completely if ANY duplicate dates exist!
-      final allDupes = {...duplicateDatesInCsv, ...duplicateDatesInDb}.toList();
-      if (allDupes.isNotEmpty) {
-        throw Exception('Duplicate Date Error: Upload CANCELLED! Your file contains duplicate dates for station ${targetStation.stationId} (${allDupes.take(5).join(', ')}). Please remove duplicate dates from your file before uploading.');
-      }
-
-      // Submit all parsed records to KsdmaStateService & AWS Lambda RDS Database
-      final count = await state.addBulkObservations(parsedObservations);
-
-      if (count == 0) {
-        throw Exception('Database Upload Failed: 0 records were saved to the database. Please check your network connection or AWS server status.');
-      }
-
-      setState(() {
-        _selectedFileName = null;
-        _uploadedCsvContent = null;
-      });
-
-      _showToast('Bulk Upload Successful! $count out of ${parsedObservations.length} observation record(s) saved to database for station ${targetStation.stationId}.');
-    } catch (e) {
-      final errClean = e.toString().replaceAll('Exception:', '').trim();
-      _showToast(errClean, isError: true);
-    } finally {
-      setState(() => _isProcessingUpload = false);
-    }
-  }
-
-  void _showCsvGuideDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: const [
-            Icon(Icons.help_outline, color: Color(0xFFD97706), size: 24),
-            SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Bulk CSV Upload Guidelines',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-              ),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: 500,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Follow these strict rules to ensure your CSV dataset uploads cleanly to the database:',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF475569)),
-                ),
-                const SizedBox(height: 14),
-
-                _buildGuideRuleItem(
-                  icon: Icons.table_chart_outlined,
-                  title: '1. File Format: CSV (Comma Delimited)',
-                  description: 'In Excel, click "File > Save As" and choose "CSV (Comma delimited) (*.csv)". Raw binary .xlsx files will be rejected.',
-                ),
-                const SizedBox(height: 12),
-
-                _buildGuideRuleItem(
-                  icon: Icons.devices_outlined,
-                  title: '2. Device ID Must Match Selected Station',
-                  description: 'Every row in your file must match the station selected in the dropdown. If any row specifies a different Device ID, the upload is CANCELLED.',
-                ),
-                const SizedBox(height: 12),
-
-                _buildGuideRuleItem(
-                  icon: Icons.event_repeat_outlined,
-                  title: '3. No Duplicate Dates Allowed',
-                  description: 'Duplicate dates for the same station are strictly prohibited. If duplicate dates are found in the CSV or database, the upload is CANCELLED.',
-                ),
-                const SizedBox(height: 12),
-
-                _buildGuideRuleItem(
-                  icon: Icons.calendar_today_outlined,
-                  title: '4. Valid Date on Every Row',
-                  description: 'Each row must contain a valid date (e.g., 2025-01-01 or 01/01/2025). Missing dates will fail validation.',
-                ),
-                const SizedBox(height: 16),
-
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Text('Sample Header & Data Format:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
-                      SizedBox(height: 6),
-                      SelectableText(
-                        'DeviceId, Date, MinTemp_C, MaxTemp_C\nDEV-001, 2025-01-01, 16.4, 21.7\nDEV-001, 2025-01-02, 12.8, 20.0',
-                        style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: Color(0xFF0F172A)),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF146356),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            child: const Text('Got it', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGuideRuleItem({required IconData icon, required String title, required String description}) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: const Color(0xFF146356), size: 18),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-              const SizedBox(height: 2),
-              Text(description, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-            ],
-          ),
-        ),
-      ],
     );
   }
 
@@ -1255,19 +655,19 @@ class _KsdmaAdminViewState extends State<KsdmaAdminView> {
                   : activeObs.map((o) {
                       String valText = 'Observation';
                       if (o.rainfallMm != null) valText = '${o.rainfallMm} mm (Rain)';
-                      else if (o.maxTemperatureC != null) valText = '${o.maxTemperatureC}°C (Temp)';
+                      else if (o.maxTemperatureC != null) valText = '${o.maxTemperatureC}Â°C (Temp)';
                       else if (o.humidityPercent != null) valText = '${o.humidityPercent}% (Humid)';
                       else if (o.riverWaterLevelM != null) valText = '${o.riverWaterLevelM}m (River)';
                       final stn = state.getStation(o.stationId);
                       final userPart = (stn?.ownerName.isNotEmpty == true) ? stn!.ownerName : (o.submittedByUserId.isNotEmpty ? o.submittedByUserId : '');
                       final locPart = (stn != null && stn.measurementLocation.isNotEmpty && stn.measurementLocation != 'Site' && stn.measurementLocation != 'Main Site')
-                          ? ' — ${stn.measurementLocation}'
+                          ? ' â€” ${stn.measurementLocation}'
                           : '';
                       final prefix = userPart.isNotEmpty ? '$userPart | ' : '';
                       return DropdownMenuItem(
                         value: o.observationId,
                         child: Text(
-                          '$prefix${o.stationId}$locPart • $valText',
+                          '$prefix${o.stationId}$locPart â€¢ $valText',
                           style: const TextStyle(fontSize: 12, color: Color(0xFF0F172A)),
                           overflow: TextOverflow.ellipsis,
                         ),
