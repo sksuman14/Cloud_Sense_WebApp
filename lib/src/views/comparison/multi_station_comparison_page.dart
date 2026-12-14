@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 
 import 'package:cloud_sense_webapp/src/views/home/home_theme.dart';
@@ -35,14 +36,16 @@ class MultiStationComparisonPage extends StatefulWidget {
 
 class _MultiStationComparisonPageState
     extends State<MultiStationComparisonPage> {
+  static const String _prefsSelectedSensorsKey = 'comparison_selected_sensors';
+  static List<String> _lastSelectedSensorNames = [];
+
   // Station catalog
   List<StationCandidate> _allStations = [];
   bool _isLoadingStations = true;
   String? _stationCatalogError;
 
   // Selected state
-  StationCandidate? _stationA;
-  StationCandidate? _stationB;
+  List<StationCandidate> _selectedStations = [];
   ComparisonParam _selectedParam = ComparisonParam.temperature;
   int _selectedDays = 1; // 1 = 24h, 7 = 7d, 30 = 30d
   bool _isScatterMode = false;
@@ -50,21 +53,34 @@ class _MultiStationComparisonPageState
   // History & aligned data
   bool _isLoadingHistory = false;
   String? _historyError;
-  List<ComparisonPoint> _pointsA = [];
-  List<ComparisonPoint> _pointsB = [];
+  List<List<ComparisonPoint>> _stationPoints = [];
   List<AlignedComparisonRow> _alignedRows = [];
   ComparisonStats? _stats;
 
   // UI state
-  bool _isTableExpanded = false;
   final ScrollController _metricScrollController = ScrollController();
   late TrackballBehavior _trackballBehavior;
   late ZoomPanBehavior _zoomPanBehavior;
 
   // Colors
   static const Color _colorA = Color(0xFF00B0FF); // Electric Cyan / Blue
-  static const Color _colorB = Color(0xFF00E676); // Emerald Green
   static const Color _colorDelta = Color(0xFFFF9100); // Amber
+  static const List<Color> _stationColors = [
+    Color(0xFF00B0FF), // Blue
+    Color(0xFF00E676), // Emerald Green
+    Color(0xFFFF9100), // Amber
+    Color(0xFFE040FB), // Purple
+    Color(0xFFFF5252), // Coral Red
+    Color(0xFF14B8A6), // Teal
+    Color(0xFFFACC15), // Yellow
+    Color(0xFF6366F1), // Indigo
+  ];
+
+  Color _colorForIndex(int idx) => _stationColors[idx % _stationColors.length];
+  StationCandidate? get _stationA =>
+      _selectedStations.isNotEmpty ? _selectedStations[0] : null;
+  StationCandidate? get _stationB =>
+      _selectedStations.length > 1 ? _selectedStations[1] : null;
 
   @override
   @override
@@ -83,6 +99,7 @@ class _MultiStationComparisonPageState
       lineType: TrackballLineType.vertical,
       lineWidth: 1.5,
       lineColor: Colors.white54,
+      builder: _buildTrackballTooltip,
     );
     _zoomPanBehavior = ZoomPanBehavior(
       enablePinching: true,
@@ -92,6 +109,166 @@ class _MultiStationComparisonPageState
     );
 
     _loadStationCatalog();
+  }
+
+  Widget _buildTrackballTooltip(
+    BuildContext context,
+    TrackballDetails details,
+  ) {
+    final info = details.groupingModeInfo;
+    if (info == null || info.points.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final firstX = info.points.first.x;
+    DateTime? parsedX;
+    if (firstX is DateTime) {
+      parsedX = firstX;
+    } else if (firstX is num) {
+      parsedX = DateTime.fromMillisecondsSinceEpoch(firstX.toInt());
+    }
+    final String timeLabel = parsedX != null
+        ? (_selectedDays == 1
+            ? DateFormat('HH:mm').format(parsedX)
+            : DateFormat('dd MMM HH:mm').format(parsedX))
+        : (firstX?.toString() ?? '');
+
+    final List<double> numericVals = [];
+    final List<Widget> rows = [];
+
+    for (int i = 0; i < info.points.length; i++) {
+      final pt = info.points[i];
+      final yVal = pt.y;
+      final int seriesIdx = i < info.visibleSeriesIndices.length
+          ? info.visibleSeriesIndices[i]
+          : i;
+      final String seriesName = seriesIdx < _selectedStations.length
+          ? _selectedStations[seriesIdx].displayName
+          : 'Device ${seriesIdx + 1}';
+      final Color dotColor = _colorForIndex(seriesIdx);
+
+      if (yVal != null) {
+        numericVals.add(yVal.toDouble());
+      }
+
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: dotColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '$seriesName: ',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: Color(0xFF334155),
+                ),
+              ),
+              Text(
+                yVal != null
+                    ? '${yVal.toDouble().toStringAsFixed(2)} ${_selectedParam.unit}'
+                    : '--',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    String? diffLabel;
+    String? diffValue;
+    if (_selectedStations.length == 2 && numericVals.length == 2) {
+      final diff = numericVals[0] - numericVals[1];
+      diffLabel = 'Diff (Δ): ';
+      diffValue =
+          '${diff > 0 ? '+' : ''}${diff.toStringAsFixed(2)} ${_selectedParam.unit}';
+    }
+
+    return Material(
+      color: Colors.transparent,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 280),
+        child: IntrinsicWidth(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(8),
+              boxShadow: const [
+                BoxShadow(
+                    color: Colors.black26, blurRadius: 8, offset: Offset(0, 3)),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  timeLabel,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1E293B),
+                  ),
+                ),
+                const Divider(
+                    height: 10, thickness: 1, color: Color(0xFF94A3B8)),
+                ...rows,
+                if (diffLabel != null && diffValue != null) ...[
+                  const Divider(
+                      height: 10, thickness: 0.8, color: Color(0xFFCBD5E1)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        diffLabel,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFD97706),
+                        ),
+                      ),
+                      Text(
+                        diffValue,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFB45309),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveSelectedStations() async {
+    final names = _selectedStations.map((s) => s.sensorName).toList();
+    _lastSelectedSensorNames = names;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_prefsSelectedSensorsKey, names);
+    } catch (_) {}
   }
 
   /// Initial catalog loading
@@ -114,33 +291,52 @@ class _MultiStationComparisonPageState
         return;
       }
 
-      // Pick default initial stations or defaults
-      StationCandidate? a;
-      StationCandidate? b;
+      List<StationCandidate> initialSelected = [];
 
-      if (widget.initialStationA != null) {
-        a = list.firstWhere(
-          (s) =>
-              s.sensorName.toUpperCase() ==
-                  widget.initialStationA!.toUpperCase() ||
-              s.displayName.toUpperCase() ==
-                  widget.initialStationA!.toUpperCase(),
-          orElse: () => list.first,
-        );
-      }
-      if (widget.initialStationB != null) {
-        b = list.firstWhere(
-          (s) =>
-              s.sensorName.toUpperCase() ==
-                  widget.initialStationB!.toUpperCase() ||
-              s.displayName.toUpperCase() ==
-                  widget.initialStationB!.toUpperCase(),
-          orElse: () => list.length > 1 ? list[1] : list.first,
-        );
+      // 1. Explicit route arguments take precedence if provided
+      if (widget.initialStationA != null || widget.initialStationB != null) {
+        final a = widget.initialStationA != null
+            ? list.firstWhere(
+                (s) =>
+                    s.sensorName.toUpperCase() ==
+                        widget.initialStationA!.toUpperCase() ||
+                    s.displayName.toUpperCase() ==
+                        widget.initialStationA!.toUpperCase(),
+                orElse: () => list.first,
+              )
+            : list.first;
+        final b = widget.initialStationB != null
+            ? list.firstWhere(
+                (s) =>
+                    s.sensorName.toUpperCase() ==
+                        widget.initialStationB!.toUpperCase() ||
+                    s.displayName.toUpperCase() ==
+                        widget.initialStationB!.toUpperCase(),
+                orElse: () => list.length > 1 ? list[1] : list.first,
+              )
+            : (list.length > 1 ? list[1] : list.first);
+        initialSelected = [a, b];
+      } else {
+        // 2. Restore user's previously selected devices across navigation/reload
+        List<String> savedNames = List<String>.from(_lastSelectedSensorNames);
+        if (savedNames.isEmpty) {
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            savedNames = prefs.getStringList(_prefsSelectedSensorsKey) ?? [];
+          } catch (_) {}
+        }
+
+        for (final name in savedNames) {
+          final match = list.where((s) => s.sensorName == name);
+          if (match.isNotEmpty &&
+              !initialSelected.any((x) => x.sensorName == name)) {
+            initialSelected.add(match.first);
+          }
+        }
       }
 
-      // If no initial params provided, pick an interesting contrast (e.g. Punjab vs Kerala)
-      if (a == null || b == null) {
+      // 3. Fallback defaults only if nothing was saved yet
+      if (initialSelected.length < 2) {
         final punjabCandidates = list.where((s) =>
             s.state.toLowerCase().contains('punjab') ||
             s.sensorName.startsWith('PJ') ||
@@ -150,25 +346,27 @@ class _MultiStationComparisonPageState
             s.sensorName.startsWith('KR') ||
             s.location.toLowerCase().contains('kerala'));
 
-        a = punjabCandidates.isNotEmpty ? punjabCandidates.first : list.first;
-        b = keralaCandidates.isNotEmpty
+        final a = punjabCandidates.isNotEmpty
+            ? punjabCandidates.first
+            : list.first;
+        var b = keralaCandidates.isNotEmpty
             ? keralaCandidates.first
             : (list.length > 1 ? list[1] : list.first);
 
-        // Avoid identical selection if multiple stations exist
         if (a.sensorName == b.sensorName && list.length > 1) {
-          b = list.firstWhere((s) => s.sensorName != a!.sensorName,
+          b = list.firstWhere((s) => s.sensorName != a.sensorName,
               orElse: () => list[1]);
         }
+        initialSelected = [a, b];
       }
 
       setState(() {
         _allStations = list;
-        _stationA = a;
-        _stationB = b;
+        _selectedStations = initialSelected;
         _isLoadingStations = false;
       });
 
+      _saveSelectedStations();
       // Automatically fetch historical data for selected stations
       _fetchHistoricalData();
     } catch (e) {
@@ -181,9 +379,9 @@ class _MultiStationComparisonPageState
     }
   }
 
-  /// Fetch telemetry history for both stations and align them
+  /// Fetch telemetry history for all selected stations and align them
   Future<void> _fetchHistoricalData() async {
-    if (_stationA == null || _stationB == null) return;
+    if (_selectedStations.length < 2) return;
 
     setState(() {
       _isLoadingHistory = true;
@@ -195,45 +393,38 @@ class _MultiStationComparisonPageState
           ? '7days'
           : (_selectedDays == 30 ? '30days' : '1day');
 
-      final results = await Future.wait<List<Map<String, dynamic>>>([
-        StationComparisonService.fetchStationHistory(
-          sensorName: _stationA!.sensorName,
-          range: rangeStr,
+      final results = await Future.wait<List<Map<String, dynamic>>>(
+        _selectedStations.map(
+          (s) => StationComparisonService.fetchStationHistory(
+            sensorName: s.sensorName,
+            range: rangeStr,
+          ),
         ),
-        StationComparisonService.fetchStationHistory(
-          sensorName: _stationB!.sensorName,
-          range: rangeStr,
-        ),
-      ]);
+      );
 
-      final rawA = results[0];
-      final rawB = results[1];
-
-      final ptsA =
-          StationComparisonService.extractPoints(rawA, _selectedParam);
-      final ptsB =
-          StationComparisonService.extractPoints(rawB, _selectedParam);
+      final extractedList = results
+          .map((raw) =>
+              StationComparisonService.extractPoints(raw, _selectedParam))
+          .toList();
 
       // Bucket size based on day range (30 min for 1d, 60 min for 7d, 120 min for 30d)
       final bucketMins =
           _selectedDays == 1 ? 30 : (_selectedDays == 7 ? 60 : 120);
-      final aligned = StationComparisonService.alignSeries(
-        seriesA: ptsA,
-        seriesB: ptsB,
+      final aligned = StationComparisonService.alignSeriesMany(
+        seriesList: extractedList,
         bucketSize: Duration(minutes: bucketMins),
       );
 
       final stats = StationComparisonService.computeStats(
         alignedRows: aligned,
-        nameA: _stationA!.displayName,
-        nameB: _stationB!.displayName,
+        nameA: _selectedStations[0].displayName,
+        nameB: _selectedStations[1].displayName,
         param: _selectedParam,
       );
 
       if (mounted) {
         setState(() {
-          _pointsA = ptsA;
-          _pointsB = ptsB;
+          _stationPoints = extractedList;
           _alignedRows = aligned;
           _stats = stats;
           _isLoadingHistory = false;
@@ -249,45 +440,70 @@ class _MultiStationComparisonPageState
     }
   }
 
-  /// Swap Station A and Station B
+  /// Swap first two stations
   void _swapStations() {
-    if (_stationA == null || _stationB == null) return;
+    if (_selectedStations.length < 2) return;
     setState(() {
-      final temp = _stationA;
-      _stationA = _stationB;
-      _stationB = temp;
+      final temp = _selectedStations[0];
+      _selectedStations[0] = _selectedStations[1];
+      _selectedStations[1] = temp;
     });
+    _saveSelectedStations();
     _fetchHistoricalData();
   }
 
-  /// Open Station Picker Modal
-  void _openStationPicker(bool isStationA) {
+  /// Open Station Picker Modal for replacing a slot or adding a new device
+  void _openStationPicker(int? index) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bool isAdd = index == null;
+    final accentColor = isAdd ? _colorForIndex(_selectedStations.length) : _colorForIndex(index);
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _StationPickerModal(
         stations: _allStations,
-        currentSelected: isStationA ? _stationA : _stationB,
+        currentSelected: isAdd ? null : _selectedStations[index],
         isDark: isDark,
-        title: isStationA
-            ? "Select Station A (Primary)"
-            : "Select Station B (Comparison)",
-        accentColor: isStationA ? _colorA : _colorB,
+        title: isAdd
+            ? "Add Device to Compare (#${_selectedStations.length + 1})"
+            : "Select Device #${index + 1}",
+        accentColor: accentColor,
         onSelect: (selected) {
           Navigator.pop(ctx);
-          setState(() {
-            if (isStationA) {
-              _stationA = selected;
-            } else {
-              _stationB = selected;
+          if (isAdd) {
+            if (_selectedStations.any((s) => s.sensorName == selected.sensorName)) {
+              DeleteDeviceUtils.showToastNotification(
+                context: context,
+                title: "Already Selected",
+                message: "${selected.displayName} is already in the comparison list.",
+                isError: true,
+              );
+              return;
             }
-          });
+            setState(() {
+              _selectedStations.add(selected);
+            });
+          } else {
+            setState(() {
+              _selectedStations[index] = selected;
+            });
+          }
+          _saveSelectedStations();
           _fetchHistoricalData();
         },
       ),
     );
+  }
+
+  void _removeStationAt(int index) {
+    if (_selectedStations.length <= 2) return;
+    setState(() {
+      _selectedStations.removeAt(index);
+    });
+    _saveSelectedStations();
+    _fetchHistoricalData();
   }
 
   /// Preset Comparison Handlers
@@ -349,16 +565,16 @@ class _MultiStationComparisonPageState
 
     if (a != null && b != null) {
       setState(() {
-        _stationA = a;
-        _stationB = b;
+        _selectedStations = [a!, b!];
       });
+      _saveSelectedStations();
       _fetchHistoricalData();
     }
   }
 
   /// CSV Export Handler
   Future<void> _exportCsv() async {
-    if (_stationA == null || _stationB == null || _alignedRows.isEmpty) {
+    if (_selectedStations.length < 2 || _alignedRows.isEmpty) {
       DeleteDeviceUtils.showToastNotification(
         context: context,
         title: "Export Notice",
@@ -368,18 +584,16 @@ class _MultiStationComparisonPageState
       return;
     }
 
-    final csvContent = StationComparisonService.generateCsv(
+    final names = _selectedStations.map((s) => s.displayName).toList();
+    final csvContent = StationComparisonService.generateMultiCsv(
       rows: _alignedRows,
-      nameA: _stationA!.displayName,
-      nameB: _stationB!.displayName,
+      names: names,
       param: _selectedParam,
     );
 
-    final cleanA = _stationA!.displayName.replaceAll(RegExp(r'\s+'), '_');
-    final cleanB = _stationB!.displayName.replaceAll(RegExp(r'\s+'), '_');
     final paramName = _selectedParam.label.replaceAll(RegExp(r'\s+'), '_');
     final fileName =
-        'CloudSense_Compare_${cleanA}_vs_${cleanB}_${paramName}_${_selectedDays}d.csv';
+        'CloudSense_Compare_${_selectedStations.length}_Devices_${paramName}_${_selectedDays}d.csv';
 
     await FileDownloadHelper.saveAndShareFile(
       context: context,
@@ -483,25 +697,9 @@ class _MultiStationComparisonPageState
                           ),
                         ),
 
-                        // 8. Aligned Data Table (Collapsible Preview & Export)
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isMobile ? 12.0 : 32.0,
-                            vertical: 12.0,
-                          ),
-                          child: _buildDataTableCard(
-                            isDark,
-                            isMobile,
-                            cardBg,
-                            borderColor,
-                            textColor,
-                            subtextColor,
-                          ),
-                        ),
-
                         const SizedBox(height: 48),
 
-                        // 9. Standard Footer
+                        // 8. Standard Footer
                         const Footer(),
                       ],
                     ),
@@ -587,115 +785,81 @@ class _MultiStationComparisonPageState
     Color textColor,
     Color subtextColor,
   ) {
-    if (isMobile) {
-      return Column(
-        children: [
-          _buildStationCard(
-            station: _stationA,
-            label: "STATION A (PRIMARY)",
-            accentColor: _colorA,
-            isDark: isDark,
-            cardBg: cardBg,
-            borderColor: borderColor,
-            textColor: textColor,
-            subtextColor: subtextColor,
-            isStationA: true,
-            onTap: () => _openStationPicker(true),
-          ),
-          const SizedBox(height: 8),
-          Center(
-            child: Tooltip(
-              message: "Swap Stations",
-              child: IconButton.filled(
-                onPressed: _swapStations,
-                icon: const Icon(Icons.swap_vert_rounded),
-                style: IconButton.styleFrom(
-                  backgroundColor:
-                      isDark ? const Color(0xFF263238) : Colors.white,
-                  foregroundColor: textColor,
-                  elevation: 2,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          _buildStationCard(
-            station: _stationB,
-            label: "STATION B (COMPARISON)",
-            accentColor: _colorB,
-            isDark: isDark,
-            cardBg: cardBg,
-            borderColor: borderColor,
-            textColor: textColor,
-            subtextColor: subtextColor,
-            isStationA: false,
-            onTap: () => _openStationPicker(false),
-          ),
-        ],
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: _buildStationCard(
-            station: _stationA,
-            label: "STATION A (PRIMARY)",
-            accentColor: _colorA,
-            isDark: isDark,
-            cardBg: cardBg,
-            borderColor: borderColor,
-            textColor: textColor,
-            subtextColor: subtextColor,
-            isStationA: true,
-            onTap: () => _openStationPicker(true),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
-          child: Tooltip(
-            message: "Swap Stations A & B",
-            child: InkWell(
-              onTap: _swapStations,
-              borderRadius: BorderRadius.circular(30),
-              child: Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isDark ? const Color(0xFF1E2D3B) : Colors.white,
-                  border: Border.all(color: borderColor, width: 1.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.08),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.swap_horiz_rounded,
-                  color: Color(0xFF00B0FF),
-                  size: 24,
-                ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              "Comparing ${_selectedStations.length} Devices",
+              style: TextStyle(
+                color: textColor,
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
               ),
             ),
-          ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_selectedStations.length >= 2)
+                  TextButton.icon(
+                    onPressed: _swapStations,
+                    icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                    label: const Text("Swap 1 & 2", style: TextStyle(fontSize: 12)),
+                  ),
+                const SizedBox(width: 8),
+                ElevatedButton.icon(
+                  onPressed: () => _openStationPicker(null),
+                  icon: const Icon(Icons.add_circle_outline, size: 16),
+                  label: const Text("Add Device", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF00B0FF),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
-        Expanded(
-          child: _buildStationCard(
-            station: _stationB,
-            label: "STATION B (COMPARISON)",
-            accentColor: _colorB,
-            isDark: isDark,
-            cardBg: cardBg,
-            borderColor: borderColor,
-            textColor: textColor,
-            subtextColor: subtextColor,
-            isStationA: false,
-            onTap: () => _openStationPicker(false),
-          ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final double cardWidth = isMobile
+                ? constraints.maxWidth
+                : (constraints.maxWidth >= 1100
+                    ? (constraints.maxWidth - 24) / 3
+                    : (constraints.maxWidth - 12) / 2);
+
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: List.generate(_selectedStations.length, (i) {
+                return SizedBox(
+                  width: cardWidth,
+                  child: _buildStationCard(
+                    station: _selectedStations[i],
+                    stationIndex: i,
+                    label: i == 0
+                        ? "DEVICE 1 (PRIMARY)"
+                        : "DEVICE ${i + 1} (COMPARISON)",
+                    accentColor: _colorForIndex(i),
+                    isDark: isDark,
+                    cardBg: cardBg,
+                    borderColor: borderColor,
+                    textColor: textColor,
+                    subtextColor: subtextColor,
+                    onTap: () => _openStationPicker(i),
+                    onRemove: _selectedStations.length > 2
+                        ? () => _removeStationAt(i)
+                        : null,
+                  ),
+                );
+              }),
+            );
+          },
         ),
       ],
     );
@@ -703,6 +867,7 @@ class _MultiStationComparisonPageState
 
   Widget _buildStationCard({
     required StationCandidate? station,
+    required int stationIndex,
     required String label,
     required Color accentColor,
     required bool isDark,
@@ -711,15 +876,15 @@ class _MultiStationComparisonPageState
     required Color textColor,
     required Color subtextColor,
     required VoidCallback onTap,
-    required bool isStationA,
+    VoidCallback? onRemove,
   }) {
     double? liveVal = station != null
         ? StationComparisonService.extractParamValue(
             station.raw, _selectedParam)
         : null;
 
-    if (liveVal == null) {
-      final pts = isStationA ? _pointsA : _pointsB;
+    if (liveVal == null && stationIndex < _stationPoints.length) {
+      final pts = _stationPoints[stationIndex];
       if (pts.isNotEmpty) {
         liveVal = pts.last.value;
       }
@@ -780,28 +945,48 @@ class _MultiStationComparisonPageState
                     ),
                   ],
                 ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: accentColor.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        "Change",
-                        style: TextStyle(
-                          color: accentColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: accentColor.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            "Change",
+                            style: TextStyle(
+                              color: accentColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(Icons.arrow_drop_down, size: 16, color: accentColor),
+                        ],
+                      ),
+                    ),
+                    if (onRemove != null) ...[
+                      const SizedBox(width: 6),
+                      InkWell(
+                        onTap: onRemove,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: Colors.red.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Icon(Icons.close, size: 14, color: Colors.redAccent),
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      Icon(Icons.arrow_drop_down, size: 16, color: accentColor),
                     ],
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -1300,12 +1485,15 @@ class _MultiStationComparisonPageState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Chart Header & Legend
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 _isScatterMode
-                    ? "Correlation Scatter: ${_stationA?.displayName ?? 'Station A'} (X) vs ${_stationB?.displayName ?? 'Station B'} (Y)"
+                    ? "Correlation Scatter: ${_stationA?.displayName ?? 'Device 1'} (X) vs ${_stationB?.displayName ?? 'Device 2'} (Y)"
                     : "Synchronized Time-Series: ${_selectedParam.label} (${_selectedParam.unit})",
                 style: TextStyle(
                   color: textColor,
@@ -1314,15 +1502,15 @@ class _MultiStationComparisonPageState
                 ),
               ),
               if (!_isScatterMode)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _legendPill(
-                        _stationA?.displayName ?? 'Station A', _colorA),
-                    const SizedBox(width: 8),
-                    _legendPill(
-                        _stationB?.displayName ?? 'Station B', _colorB),
-                  ],
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: List.generate(_selectedStations.length, (i) {
+                    return _legendPill(
+                      _selectedStations[i].displayName,
+                      _colorForIndex(i),
+                    );
+                  }),
                 ),
             ],
           ),
@@ -1351,7 +1539,7 @@ class _MultiStationComparisonPageState
                           style: const TextStyle(color: Colors.redAccent),
                         ),
                       )
-                    : (_pointsA.isEmpty && _pointsB.isEmpty)
+                    : _stationPoints.every((pts) => pts.isEmpty)
                         ? const Center(
                             child: Text(
                               "No historical telemetry points found for this range.",
@@ -1435,37 +1623,21 @@ class _MultiStationComparisonPageState
         ),
       ),
       series: <CartesianSeries<dynamic, dynamic>>[
-        // Station A Spline Series
-        SplineSeries<ComparisonPoint, DateTime>(
-          dataSource: _pointsA,
-          name: _stationA?.displayName ?? 'Station A',
-          xValueMapper: (ComparisonPoint pt, _) => pt.timestamp,
-          yValueMapper: (ComparisonPoint pt, _) => pt.value,
-          color: _colorA,
-          width: 2.5,
-          markerSettings: const MarkerSettings(
-            isVisible: false,
-            shape: DataMarkerType.circle,
-            width: 4,
-            height: 4,
+        for (int i = 0; i < _selectedStations.length; i++)
+          SplineSeries<ComparisonPoint, DateTime>(
+            dataSource: i < _stationPoints.length ? _stationPoints[i] : const [],
+            name: _selectedStations[i].displayName,
+            xValueMapper: (ComparisonPoint pt, _) => pt.timestamp,
+            yValueMapper: (ComparisonPoint pt, _) => pt.value,
+            color: _colorForIndex(i),
+            width: 2.5,
+            markerSettings: const MarkerSettings(
+              isVisible: false,
+              shape: DataMarkerType.circle,
+              width: 4,
+              height: 4,
+            ),
           ),
-        ),
-
-        // Station B Spline Series
-        SplineSeries<ComparisonPoint, DateTime>(
-          dataSource: _pointsB,
-          name: _stationB?.displayName ?? 'Station B',
-          xValueMapper: (ComparisonPoint pt, _) => pt.timestamp,
-          yValueMapper: (ComparisonPoint pt, _) => pt.value,
-          color: _colorB,
-          width: 2.5,
-          markerSettings: const MarkerSettings(
-            isVisible: false,
-            shape: DataMarkerType.circle,
-            width: 4,
-            height: 4,
-          ),
-        ),
       ],
     );
   }
@@ -1533,152 +1705,6 @@ class _MultiStationComparisonPageState
           name: 'Synchronized Observation',
         ),
       ],
-    );
-  }
-
-  // ──────────────────────────────────────────────────────────────────────────
-  // Aligned Data Table (Collapsible Preview & Export)
-  // ──────────────────────────────────────────────────────────────────────────
-  Widget _buildDataTableCard(
-    bool isDark,
-    bool isMobile,
-    Color cardBg,
-    Color borderColor,
-    Color textColor,
-    Color subtextColor,
-  ) {
-    final validRows = _alignedRows.reversed.take(10).toList();
-
-    return Container(
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        children: [
-          Material(
-            color: Colors.transparent,
-            child: ListTile(
-              title: Text(
-                "Synchronized Data Table (${_alignedRows.length} time buckets)",
-                style: TextStyle(
-                  color: textColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
-              subtitle: Text(
-                "Inspect paired telemetry values aligned in 30-min intervals",
-                style: TextStyle(color: subtextColor, fontSize: 12),
-              ),
-              trailing: IconButton(
-                icon: Icon(
-                  _isTableExpanded
-                      ? Icons.keyboard_arrow_up
-                      : Icons.keyboard_arrow_down,
-                  color: textColor,
-                ),
-                onPressed: () {
-                  setState(() => _isTableExpanded = !_isTableExpanded);
-                },
-              ),
-              onTap: () {
-                setState(() => _isTableExpanded = !_isTableExpanded);
-              },
-            ),
-          ),
-          if (_isTableExpanded) ...[
-            const Divider(height: 1),
-            if (validRows.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24.0),
-                child: Text(
-                  "No aligned telemetry points to display.",
-                  style: TextStyle(color: Colors.grey),
-                ),
-              )
-            else
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  columnSpacing: isMobile ? 18 : 36,
-                  headingRowColor: WidgetStateProperty.all(
-                    isDark
-                        ? Colors.white.withOpacity(0.04)
-                        : Colors.grey.shade100,
-                  ),
-                  columns: [
-                    const DataColumn(label: Text('Timestamp (IST)')),
-                    DataColumn(
-                        label: Text(_stationA?.displayName ?? 'Station A')),
-                    DataColumn(
-                        label: Text(_stationB?.displayName ?? 'Station B')),
-                    const DataColumn(label: Text('Delta (Δ)')),
-                  ],
-                  rows: validRows.map((r) {
-                    final d = r.deltaAB;
-                    final dStr = d != null
-                        ? "${d > 0 ? '+' : ''}${d.toStringAsFixed(2)} ${_selectedParam.unit}"
-                        : "--";
-                    return DataRow(
-                      cells: [
-                        DataCell(Text(
-                          DateFormat('dd MMM HH:mm').format(r.timestamp),
-                          style: TextStyle(color: textColor, fontSize: 12),
-                        )),
-                        DataCell(Text(
-                          r.valA != null
-                              ? "${r.valA!.toStringAsFixed(1)} ${_selectedParam.unit}"
-                              : "--",
-                          style: const TextStyle(
-                              color: _colorA,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12),
-                        )),
-                        DataCell(Text(
-                          r.valB != null
-                              ? "${r.valB!.toStringAsFixed(1)} ${_selectedParam.unit}"
-                              : "--",
-                          style: const TextStyle(
-                              color: _colorB,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12),
-                        )),
-                        DataCell(Text(
-                          dStr,
-                          style: TextStyle(
-                            color: d != null && d > 0
-                                ? _colorDelta
-                                : Colors.blueGrey,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        )),
-                      ],
-                    );
-                  }).toList(),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.all(12.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton.icon(
-                    onPressed: _exportCsv,
-                    icon: const Icon(Icons.download_rounded, size: 16),
-                    label: const Text("Download Full Aligned CSV"),
-                    style: TextButton.styleFrom(
-                      foregroundColor: const Color(0xFF00B0FF),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 

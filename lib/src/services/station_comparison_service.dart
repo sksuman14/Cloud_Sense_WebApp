@@ -42,21 +42,29 @@ class ComparisonPoint {
   ComparisonPoint({required this.timestamp, required this.value});
 }
 
-/// An aligned point matching two or three stations at a given timestamp
+/// An aligned point matching two or more stations at a given timestamp
 class AlignedComparisonRow {
   final DateTime timestamp;
   final double? valA;
   final double? valB;
   final double? valC;
+  final List<double?> values;
 
   double? get deltaAB => (valA != null && valB != null) ? (valA! - valB!) : null;
+
+  double? get spread {
+    final nonNull = values.whereType<double>().toList();
+    if (nonNull.length < 2) return null;
+    return nonNull.reduce(math.max) - nonNull.reduce(math.min);
+  }
 
   AlignedComparisonRow({
     required this.timestamp,
     this.valA,
     this.valB,
     this.valC,
-  });
+    List<double?>? values,
+  }) : values = values ?? [valA, valB, if (valC != null) valC];
 }
 
 /// Summary metrics computed across the dataset
@@ -681,6 +689,46 @@ class StationComparisonService {
     }).toList();
   }
 
+  /// Aligns time series from any number of stations into matching time buckets
+  static List<AlignedComparisonRow> alignSeriesMany({
+    required List<List<ComparisonPoint>> seriesList,
+    Duration bucketSize = const Duration(minutes: 30),
+  }) {
+    if (seriesList.isEmpty || seriesList.every((s) => s.isEmpty)) return [];
+
+    DateTime toBucket(DateTime dt) {
+      final ms = dt.millisecondsSinceEpoch;
+      final bucketMs = bucketSize.inMilliseconds;
+      final rounded = (ms / bucketMs).round() * bucketMs;
+      return DateTime.fromMillisecondsSinceEpoch(rounded);
+    }
+
+    final List<Map<DateTime, double>> buckets = [];
+    final Set<DateTime> allTimes = {};
+
+    for (final series in seriesList) {
+      final map = <DateTime, double>{};
+      for (final p in series) {
+        final b = toBucket(p.timestamp);
+        map[b] = p.value;
+        allTimes.add(b);
+      }
+      buckets.add(map);
+    }
+
+    final sortedTimes = allTimes.toList()..sort();
+    return sortedTimes.map((t) {
+      final vals = buckets.map((b) => b[t]).toList();
+      return AlignedComparisonRow(
+        timestamp: t,
+        valA: vals.isNotEmpty ? vals[0] : null,
+        valB: vals.length > 1 ? vals[1] : null,
+        valC: vals.length > 2 ? vals[2] : null,
+        values: vals,
+      );
+    }).toList();
+  }
+
   /// Computes statistical contrast and Pearson correlation between Station A and Station B
   static ComparisonStats computeStats({
     required List<AlignedComparisonRow> alignedRows,
@@ -810,6 +858,35 @@ class StationComparisonService {
         final delta = r.deltaAB?.toStringAsFixed(2) ?? '';
         buffer.writeln('$t,$a,$b,$delta');
       }
+    }
+
+    return buffer.toString();
+  }
+
+  /// Converts aligned comparison rows for N stations into a CSV string
+  static String generateMultiCsv({
+    required List<AlignedComparisonRow> rows,
+    required List<String> names,
+    required ComparisonParam param,
+  }) {
+    final buffer = StringBuffer();
+    final df = DateFormat('yyyy-MM-dd HH:mm:ss');
+
+    final headers = [
+      'Timestamp',
+      ...names.map((n) => '${n}_${param.label} (${param.unit})'),
+      'Spread (${param.unit})',
+    ];
+    buffer.writeln(headers.join(','));
+
+    for (final r in rows) {
+      final t = df.format(r.timestamp);
+      final vals = List.generate(names.length, (i) {
+        final v = i < r.values.length ? r.values[i] : null;
+        return v?.toStringAsFixed(2) ?? '';
+      });
+      final spreadStr = r.spread?.toStringAsFixed(2) ?? '';
+      buffer.writeln([t, ...vals, spreadStr].join(','));
     }
 
     return buffer.toString();
