@@ -140,6 +140,7 @@ class _HomePageState extends State<HomePage> {
       },
     );
 
+    _loadCachedHomeData();
     fetchDevicesAndNearest();
     _fetchDataPoints();
     _pollingTimer = Timer.periodic(const Duration(seconds: 59), (timer) {
@@ -293,6 +294,33 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  static const String _cacheDevicesKey = 'home_cached_devices_v1';
+  static const String _cacheDataPointsKey = 'home_cached_datapoints_v1';
+
+  Future<void> _loadCachedHomeData() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedDp = prefs.getInt(_cacheDataPointsKey);
+      if (cachedDp != null && mounted && _dataPointsCount == "Loading...") {
+        setState(() {
+          _dataPointsCount = HomeUtils.formatNumber(cachedDp);
+        });
+      }
+
+      final cachedDevicesJson = prefs.getString(_cacheDevicesKey);
+      if (cachedDevicesJson != null && cachedDevicesJson.isNotEmpty) {
+        final List decoded = jsonDecode(cachedDevicesJson) as List;
+        final cachedDevices =
+            decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        if (cachedDevices.isNotEmpty && devices.isEmpty && mounted) {
+          _applyDevicesData(cachedDevices, silent: false);
+        }
+      }
+    } catch (e) {
+      debugPrint('Home cache load notice: $e');
+    }
+  }
+
   Future<void> _fetchDataPoints() async {
     final urls = [
       'https://mh94cp8whl.execute-api.us-east-1.amazonaws.com/default/WS_Total_Count',
@@ -322,16 +350,22 @@ class _HomePageState extends State<HomePage> {
       }
 
       if (anySuccess) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setInt(_cacheDataPointsKey, totalCount);
+        } catch (_) {}
         if (mounted) {
           setState(() {
             _dataPointsCount = HomeUtils.formatNumber(totalCount);
           });
         }
-      } else {
+      } else if (_dataPointsCount == "Loading...") {
         if (mounted) setState(() => _dataPointsCount = "Error");
       }
     } catch (e) {
-      if (mounted) setState(() => _dataPointsCount = "Error");
+      if (mounted && _dataPointsCount == "Loading...") {
+        setState(() => _dataPointsCount = "Error");
+      }
     }
   }
 
@@ -373,7 +407,7 @@ class _HomePageState extends State<HomePage> {
       }
 
       if (allDevices.isEmpty) {
-        if (mounted) {
+        if (mounted && devices.isEmpty) {
           setState(() {
             errorMessage = "No devices found.";
             isLoading = false;
@@ -382,107 +416,124 @@ class _HomePageState extends State<HomePage> {
         return;
       }
 
-      // Only count devices that have valid non-null, non-zero coordinates
-      _totalDevices = allDevices.length; // ← include all devices
-      devices = allDevices;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_cacheDevicesKey, jsonEncode(allDevices));
+      } catch (_) {}
 
-      int reportedTodayCount = 0;
-      final now = DateTime.now();
-      final ymdStr = DateFormat('yyyy-MM-dd').format(now);
-      final dmyStr = DateFormat('dd-MM-yyyy').format(now);
-      final dmySlashStr = DateFormat('dd/MM/yyyy').format(now);
-      for (var device in allDevices) {
-        final lastActive = (device["TimeStamp_IST"] ??
-                device["TimeStamp"] ??
-                device["last_active"] ??
-                device["Date"] ??
-                device["date"] ??
-                "")
-            .toString();
-        if (lastActive.contains(ymdStr) ||
-            lastActive.contains(dmyStr) ||
-            lastActive.contains(dmySlashStr)) {
-          reportedTodayCount++;
-        }
-      }
-      _devicesReportedToday = reportedTodayCount > 0 ? reportedTodayCount : allDevices.length;
-
-      // Calculate unique states and districts
-      final Set<String> uniqueStates = {};
-      final Set<String> uniqueDistricts = {};
-
-      for (var device in allDevices) {
-        final state =
-            (device["State"] ?? device["state"] ?? "").toString().trim();
-        final district = (device["District"] ??
-                device["district"] ??
-                device["DISTRICT"] ??
-                "")
-            .toString()
-            .trim();
-
-        if (state.isNotEmpty && state.toLowerCase() != "null") {
-          uniqueStates.add(state);
-        }
-        if (district.isNotEmpty && district.toLowerCase() != "null") {
-          uniqueDistricts.add(district);
-        }
-      }
-
-      final statesCount = uniqueStates.length;
-      final districtsCount = uniqueDistricts.length;
-
-      // Default to ANNAM_CP02 if no device selected yet
-      if (selectedDeviceId == null && !showNearestDevice) {
-        selectedDeviceId = "ANNAM_CP02";
-      }
-
+      _applyDevicesData(allDevices, silent: silent);
+    } catch (e) {
+      debugPrint("Error fetching devices: $e");
       if (mounted) {
         setState(() {
-          if (showNearestDevice && nearestDevice != null) {
-            final updated = allDevices.firstWhere(
-              (d) =>
-                  d["deviceid#topic"].toString() ==
-                  nearestDevice?["deviceid#topic"].toString(),
-              orElse: () {
-                final defDev =
-                    HomeUtils.getDeviceByDisplayId("ANNAM_CP02", allDevices);
-                return defDev != null
-                    ? Map<String, dynamic>.from(defDev)
-                    : allDevices.first;
-              },
-            );
-            selectedDevice = Map<String, dynamic>.from(updated);
-          } else if (selectedDeviceTopicKey != null) {
-            Map<String, dynamic>? match;
-            for (var d in allDevices) {
-              if (d is Map &&
-                  d["deviceid#topic"]?.toString() == selectedDeviceTopicKey) {
-                match = Map<String, dynamic>.from(d);
-                break;
-              }
+          isLoading = false;
+          if (devices.isEmpty) {
+            errorMessage = "Error fetching devices";
+          }
+        });
+      }
+    }
+  }
+
+  void _applyDevicesData(
+    List<Map<String, dynamic>> allDevices, {
+    bool silent = false,
+  }) {
+    // Only count devices that have valid non-null, non-zero coordinates
+    _totalDevices = allDevices.length; // ← include all devices
+    devices = allDevices;
+
+    int reportedTodayCount = 0;
+    final now = DateTime.now();
+    final ymdStr = DateFormat('yyyy-MM-dd').format(now);
+    final dmyStr = DateFormat('dd-MM-yyyy').format(now);
+    final dmySlashStr = DateFormat('dd/MM/yyyy').format(now);
+    for (var device in allDevices) {
+      final lastActive = (device["TimeStamp_IST"] ??
+              device["TimeStamp"] ??
+              device["last_active"] ??
+              device["Date"] ??
+              device["date"] ??
+              "")
+          .toString();
+      if (lastActive.contains(ymdStr) ||
+          lastActive.contains(dmyStr) ||
+          lastActive.contains(dmySlashStr)) {
+        reportedTodayCount++;
+      }
+    }
+    _devicesReportedToday =
+        reportedTodayCount > 0 ? reportedTodayCount : allDevices.length;
+
+    // Calculate unique states and districts
+    final Set<String> uniqueStates = {};
+    final Set<String> uniqueDistricts = {};
+
+    for (var device in allDevices) {
+      final state =
+          (device["State"] ?? device["state"] ?? "").toString().trim();
+      final district = (device["District"] ??
+              device["district"] ??
+              device["DISTRICT"] ??
+              "")
+          .toString()
+          .trim();
+
+      if (state.isNotEmpty && state.toLowerCase() != "null") {
+        uniqueStates.add(state);
+      }
+      if (district.isNotEmpty && district.toLowerCase() != "null") {
+        uniqueDistricts.add(district);
+      }
+    }
+
+    final statesCount = uniqueStates.length;
+    final districtsCount = uniqueDistricts.length;
+
+    // Default to ANNAM_CP02 if no device selected yet
+    if (selectedDeviceId == null && !showNearestDevice) {
+      selectedDeviceId = "ANNAM_CP02";
+    }
+
+    if (mounted) {
+      setState(() {
+        if (showNearestDevice && nearestDevice != null) {
+          final updated = allDevices.firstWhere(
+            (d) =>
+                d["deviceid#topic"].toString() ==
+                nearestDevice?["deviceid#topic"].toString(),
+            orElse: () {
+              final defDev =
+                  HomeUtils.getDeviceByDisplayId("ANNAM_CP02", allDevices);
+              return defDev != null
+                  ? Map<String, dynamic>.from(defDev)
+                  : allDevices.first;
+            },
+          );
+          selectedDevice = Map<String, dynamic>.from(updated);
+        } else if (selectedDeviceTopicKey != null) {
+          Map<String, dynamic>? match;
+          for (var d in allDevices) {
+            if (d is Map &&
+                d["deviceid#topic"]?.toString() == selectedDeviceTopicKey) {
+              match = Map<String, dynamic>.from(d);
+              break;
             }
-            if (match != null) {
-              selectedDevice = match;
-            } else if (selectedDeviceId != null) {
-              final device =
-                  HomeUtils.getDeviceByDisplayId(selectedDeviceId!, allDevices);
-              selectedDevice = device != null
-                  ? Map<String, dynamic>.from(device)
-                  : Map<String, dynamic>.from(allDevices.first);
-            }
+          }
+          if (match != null) {
+            selectedDevice = match;
           } else if (selectedDeviceId != null) {
             final device =
                 HomeUtils.getDeviceByDisplayId(selectedDeviceId!, allDevices);
-            if (device != null) {
-              selectedDevice = Map<String, dynamic>.from(device);
-            } else {
-              final defDev =
-                  HomeUtils.getDeviceByDisplayId("ANNAM_CP02", allDevices);
-              selectedDevice = defDev != null
-                  ? Map<String, dynamic>.from(defDev)
-                  : allDevices.first;
-            }
+            selectedDevice = device != null
+                ? Map<String, dynamic>.from(device)
+                : Map<String, dynamic>.from(allDevices.first);
+          }
+        } else if (selectedDeviceId != null) {
+          final device =
+              HomeUtils.getDeviceByDisplayId(selectedDeviceId!, allDevices);
+          if (device != null) {
+            selectedDevice = Map<String, dynamic>.from(device);
           } else {
             final defDev =
                 HomeUtils.getDeviceByDisplayId("ANNAM_CP02", allDevices);
@@ -490,32 +541,30 @@ class _HomePageState extends State<HomePage> {
                 ? Map<String, dynamic>.from(defDev)
                 : allDevices.first;
           }
+        } else {
+          final defDev =
+              HomeUtils.getDeviceByDisplayId("ANNAM_CP02", allDevices);
+          selectedDevice = defDev != null
+              ? Map<String, dynamic>.from(defDev)
+              : allDevices.first;
+        }
 
-          if (selectedDevice != null) {
-            selectedDeviceTopicKey =
-                selectedDevice!["deviceid#topic"]?.toString();
-            final actualId =
-                DevicePrefixUtils.getDisplaySensorName(selectedDevice);
-            if (actualId.isNotEmpty) {
-              selectedDeviceId = actualId;
-            }
+        if (selectedDevice != null) {
+          selectedDeviceTopicKey =
+              selectedDevice!["deviceid#topic"]?.toString();
+          final actualId =
+              DevicePrefixUtils.getDisplaySensorName(selectedDevice);
+          if (actualId.isNotEmpty) {
+            selectedDeviceId = actualId;
           }
+        }
 
-          if (!silent) isLoading = false;
-          _statesCount = statesCount;
-          _districtsCount = districtsCount;
-          errorMessage = null;
-        });
-        _updateNativeWidget();
-      }
-    } catch (e) {
-      debugPrint("Error fetching devices: $e");
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-          errorMessage = "Error fetching devices";
-        });
-      }
+        if (!silent) isLoading = false;
+        _statesCount = statesCount;
+        _districtsCount = districtsCount;
+        errorMessage = null;
+      });
+      _updateNativeWidget();
     }
   }
 

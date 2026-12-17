@@ -7,6 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:cloud_sense_webapp/main.dart';
 
 class NavigationUtils {
+  static int activeKeralaPortalCount = 0;
+  static bool get isKeralaPortalActive => activeKeralaPortalCount > 0;
+
   /// Checks if either Control or Command (Meta) key is currently pressed.
   static bool get isCtrlPressed {
     final pressed = HardwareKeyboard.instance.logicalKeysPressed;

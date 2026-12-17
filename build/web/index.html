@@ -27,7 +27,13 @@
   <title>Cloud Sense Vis</title>
   <link rel="manifest" href="manifest.json">
 
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  <!-- Preconnect to main-app (HomePage & startup) API origins -->
+  <link rel="preconnect" href="https://d1b09mxwt0ho4j.cloudfront.net" crossorigin>
+  <link rel="preconnect" href="https://whnmva5pb4.execute-api.us-east-1.amazonaws.com" crossorigin>
+  <link rel="preconnect" href="https://mh94cp8whl.execute-api.us-east-1.amazonaws.com" crossorigin>
+  <link rel="preconnect" href="https://ln8b1r7ld9.execute-api.us-east-1.amazonaws.com" crossorigin>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
   <!-- Firebase SDK (modular version) -->
   <!-- <script type="module">
     // Import Firebase SDK
@@ -65,7 +71,6 @@
     } -->
 
   <!-- // You can further add Firebase Messaging logic here, like requesting permissions or receiving messages -->
-  </script>
   <style id="splash-screen-style">
     html {
       height: 100%

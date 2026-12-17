@@ -38,6 +38,7 @@ class _QualityDiagnosticsPageState extends State<QualityDiagnosticsPage> {
   String? _error;
   String? _nextToken;
   bool _hasMore = false;
+  int _currentLimit = 150;
   bool _isShiftPressed = false;
   Map<String, dynamic>? _spatialNeighbors;
 
@@ -92,14 +93,19 @@ class _QualityDiagnosticsPageState extends State<QualityDiagnosticsPage> {
     }
   }
 
+  String _resolveTopic() {
+    String topic = widget.deviceIdTopic.split('#').last;
+    if (topic.contains('WS/Kerala/WS_')) {
+      topic = topic.replaceFirst('WS/Kerala/WS_', 'WS/Kerala/');
+    } else if (topic.contains('WS/Kerala/WS')) {
+      topic = topic.replaceFirst('WS/Kerala/WS', 'WS/Kerala/');
+    }
+    return topic;
+  }
+
   Future<void> _fetchQualityStatus() async {
     try {
-      String topic = widget.deviceIdTopic.split('#').last;
-      if (topic.contains('WS/Kerala/WS_')) {
-        topic = topic.replaceFirst('WS/Kerala/WS_', 'WS/Kerala/');
-      } else if (topic.contains('WS/Kerala/WS')) {
-        topic = topic.replaceFirst('WS/Kerala/WS', 'WS/Kerala/');
-      }
+      final topic = _resolveTopic();
       final uri = Uri.https(
         'xj0wfbsjyi.execute-api.us-east-1.amazonaws.com',
         '/default/IoT_QC_Api_Func',
@@ -107,7 +113,7 @@ class _QualityDiagnosticsPageState extends State<QualityDiagnosticsPage> {
           'device_id': widget.deviceId,
           'topic': topic,
           'history': 'true',
-          'limit': '150',
+          'limit': '$_currentLimit',
         },
       );
       final response = await http.get(uri);
@@ -121,7 +127,10 @@ class _QualityDiagnosticsPageState extends State<QualityDiagnosticsPage> {
                 .map((r) => DeviceQualityHistoryRecord.fromJson(r))
                 .toList();
             _nextToken = data['nextToken']?.toString();
-            _hasMore = data['has_more'] == true;
+            final hasToken = _nextToken != null && _nextToken!.isNotEmpty;
+            _hasMore = data['has_more'] == true ||
+                hasToken ||
+                _records.length >= _currentLimit;
             _isLoading = false;
           });
         }
@@ -140,26 +149,26 @@ class _QualityDiagnosticsPageState extends State<QualityDiagnosticsPage> {
   }
 
   Future<void> _fetchMoreHistory() async {
-    if (_isLoadingMore || !_hasMore || _nextToken == null) return;
+    if (_isLoadingMore || !_hasMore) return;
 
     setState(() => _isLoadingMore = true);
     try {
-      String topic = widget.deviceIdTopic.split('#').last;
-      if (topic.contains('WS/Kerala/WS_')) {
-        topic = topic.replaceFirst('WS/Kerala/WS_', 'WS/Kerala/');
-      } else if (topic.contains('WS/Kerala/WS')) {
-        topic = topic.replaceFirst('WS/Kerala/WS', 'WS/Kerala/');
+      final topic = _resolveTopic();
+      final useCursor = _nextToken != null && _nextToken!.isNotEmpty;
+      final nextLimit = useCursor ? _currentLimit : _currentLimit + 150;
+      final queryParams = <String, String>{
+        'device_id': widget.deviceId,
+        'topic': topic,
+        'history': 'true',
+        'limit': useCursor ? '150' : '$nextLimit',
+      };
+      if (useCursor) {
+        queryParams['nextToken'] = _nextToken!;
       }
       final uri = Uri.https(
         'xj0wfbsjyi.execute-api.us-east-1.amazonaws.com',
         '/default/IoT_QC_Api_Func',
-        {
-          'device_id': widget.deviceId,
-          'topic': topic,
-          'history': 'true',
-          'limit': '150',
-          'nextToken': _nextToken!,
-        },
+        queryParams,
       );
       final response = await http.get(uri);
 
@@ -172,9 +181,19 @@ class _QualityDiagnosticsPageState extends State<QualityDiagnosticsPage> {
 
         if (mounted) {
           setState(() {
-            _records.addAll(newRecords);
+            if (useCursor) {
+              _records.addAll(newRecords);
+            } else {
+              _currentLimit = nextLimit;
+              _records = newRecords;
+            }
             _nextToken = data['nextToken']?.toString();
-            _hasMore = data['has_more'] == true;
+            final hasToken = _nextToken != null && _nextToken!.isNotEmpty;
+            _hasMore = data['has_more'] == true ||
+                hasToken ||
+                (useCursor
+                    ? newRecords.length >= 150
+                    : newRecords.length >= _currentLimit);
             _isLoadingMore = false;
           });
         }
@@ -296,7 +315,10 @@ class _QualityDiagnosticsPageState extends State<QualityDiagnosticsPage> {
             IconButton(
               icon: Icon(Icons.refresh, color: strong),
               onPressed: () {
-                setState(() => _isLoading = true);
+                setState(() {
+                  _isLoading = true;
+                  _currentLimit = 150;
+                });
                 _fetchQualityStatus();
               },
             ),

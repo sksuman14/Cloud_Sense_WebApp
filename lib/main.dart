@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'package:cloud_sense_webapp/config/amplifyconfiguration.dart';
-import 'package:cloud_sense_webapp/src/admin/admin_page.dart';
-import 'package:cloud_sense_webapp/src/admin/device_health_status.dart';
-import 'package:cloud_sense_webapp/src/admin/quality_diagnostics_page.dart';
-import 'package:cloud_sense_webapp/src/admin/admin_complaints_page.dart';
-import 'package:cloud_sense_webapp/src/admin/admin_email_campaigns_page.dart';
-import 'package:cloud_sense_webapp/src/admin/master_maintenance_page.dart';
+import 'package:cloud_sense_webapp/src/admin/admin_page.dart' deferred as admin_page;
+import 'package:cloud_sense_webapp/src/admin/device_health_status.dart' deferred as device_health;
+import 'package:cloud_sense_webapp/src/admin/quality_diagnostics_page.dart' deferred as quality_diag;
+import 'package:cloud_sense_webapp/src/admin/admin_complaints_page.dart' deferred as admin_complaints;
+import 'package:cloud_sense_webapp/src/admin/admin_email_campaigns_page.dart' deferred as admin_campaigns;
+import 'package:cloud_sense_webapp/src/admin/master_maintenance_page.dart' deferred as master_maint;
 
 import 'package:cloud_sense_webapp/src/auth/login_page.dart';
 import 'package:cloud_sense_webapp/src/services/push_notifications.dart';
@@ -35,9 +35,10 @@ import 'package:url_strategy/url_strategy.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:cloud_sense_webapp/src/views/dashboard/Weather_Nowcasting.dart';
-import 'package:cloud_sense_webapp/src/ksdma_citizen/views/ksdma_portal_main.dart';
+import 'package:cloud_sense_webapp/src/ksdma_citizen/views/ksdma_portal_main.dart' deferred as ksdma_portal;
 import 'package:cloud_sense_webapp/src/utils/auth_guard.dart';
-import 'package:cloud_sense_webapp/src/views/comparison/multi_station_comparison_page.dart';
+import 'package:cloud_sense_webapp/src/utils/navigation_utils.dart';
+import 'package:cloud_sense_webapp/src/views/comparison/multi_station_comparison_page.dart' deferred as station_compare;
 import 'package:upgrader/upgrader.dart';
 
 
@@ -627,6 +628,8 @@ Future<String> determineInitialRoute() async {
       '/ksdma',
       '/citizen-weather',
       '/kerala-weather',
+      '/aws-display',
+      '/kerala-weather/aws-display',
     };
     if (!isAuthenticated) {
       // Unauthenticated user should not be restored to non-public routes
@@ -721,8 +724,14 @@ Future<void> _initBackgroundServices() async {
       final body = message.notification?.body ?? message.data['body']?.toString() ?? '';
       final severity = (message.data['severity'] ?? '').toString().toUpperCase();
       final navContext = appNavigatorKey.currentContext;
-      const keralaRoutes = {'/ksdma', '/citizen-weather', '/kerala-weather'};
-      final isOnKeralaPage = KsdmaPortalMainPage.isCurrentlyActive ||
+      const keralaRoutes = {
+        '/ksdma',
+        '/citizen-weather',
+        '/kerala-weather',
+        '/aws-display',
+        '/kerala-weather/aws-display',
+      };
+      final isOnKeralaPage = NavigationUtils.isKeralaPortalActive ||
           (kIsWeb && keralaRoutes.contains(Uri.base.path));
       if (!isOnKeralaPage && navContext != null && navContext.mounted) {
         final bg = severity == 'CRITICAL'
@@ -803,22 +812,26 @@ void main() async {
   PaintingBinding.instance.imageCache.maximumSize = 1000;            // images
   PaintingBinding.instance.imageCache.maximumSizeBytes = 200 << 20;  // 200 MB
 
-  // 1. Fast initialization of Firebase core
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    ).timeout(const Duration(seconds: 3));
-  } catch (e) {
-    print('Firebase initialization error: $e');
-  }
-
-  // 2. Local configuration of Amplify
-  try {
-    await Amplify.addPlugin(AmplifyAuthCognito());
-    await Amplify.configure(amplifyconfig);
-  } catch (e) {
-    print('Could not configure Amplify: $e');
-  }
+  // 1 & 2. Initialize Firebase and Amplify in parallel to reduce splash wait
+  await Future.wait([
+    () async {
+      try {
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        ).timeout(const Duration(seconds: 3));
+      } catch (e) {
+        print('Firebase initialization error: $e');
+      }
+    }(),
+    () async {
+      try {
+        await Amplify.addPlugin(AmplifyAuthCognito());
+        await Amplify.configure(amplifyconfig);
+      } catch (e) {
+        print('Could not configure Amplify: $e');
+      }
+    }(),
+  ]);
 
   // 3. Fast route determination with timeout fallback
   String initialRoute = '/home';
@@ -905,7 +918,10 @@ class MyApp extends StatelessWidget {
       onGenerateRoute: (settings) {
         Widget pageContent;
 
-        switch (settings.name) {
+        final parsedUri = Uri.tryParse(settings.name ?? '');
+        final routePath = parsedUri?.path ?? settings.name;
+
+        switch (routePath) {
           case '/':
           case '/home':
             pageContent = HomePage();
@@ -913,17 +929,23 @@ class MyApp extends StatelessWidget {
           case '/ksdma':
           case '/citizen-weather':
           case '/kerala-weather':
-            pageContent = const KsdmaPortalMainPage();
+            pageContent = _DeferredLibraryLoader(
+              loadLibrary: ksdma_portal.loadLibrary,
+              builder: (_) => ksdma_portal.KsdmaPortalMainPage(),
+            );
             break;
           case '/compare':
           case '/station-comparison':
             final compArgs = settings.arguments as Map<String, dynamic>?;
             pageContent = RouteGuard(
               requirement: GuardRequirement.superAdmin,
-              child: MultiStationComparisonPage(
-              initialStationA: compArgs?['stationA'] as String?,
-              initialStationB: compArgs?['stationB'] as String?,
-            ),
+              child: _DeferredLibraryLoader(
+                loadLibrary: station_compare.loadLibrary,
+                builder: (_) => station_compare.MultiStationComparisonPage(
+                  initialStationA: compArgs?['stationA'] as String?,
+                  initialStationB: compArgs?['stationB'] as String?,
+                ),
+              ),
             );
             break;
           case '/login':
@@ -1030,28 +1052,33 @@ class MyApp extends StatelessWidget {
           case '/admin':
             pageContent = RouteGuard(
               requirement: GuardRequirement.superAdmin,
-              child: Builder(
+              child: _DeferredLibraryLoader(
+                loadLibrary: admin_page.loadLibrary,
                 builder: (context) {
                   final userProvider = Provider.of<UserProvider>(context, listen: false);
-                  return AdminPage(adminEmail: userProvider.userEmail);
+                  return admin_page.AdminPage(adminEmail: userProvider.userEmail);
                 },
               ),
             );
             break;
           case '/admin/health':
-            pageContent = const RouteGuard(
+            pageContent = RouteGuard(
               requirement: GuardRequirement.superAdmin,
-              child: DeviceHealthStatusPage(),
+              child: _DeferredLibraryLoader(
+                loadLibrary: device_health.loadLibrary,
+                builder: (_) => device_health.DeviceHealthStatusPage(),
+              ),
             );
             break;
           case '/admin/complaints':
             pageContent = RouteGuard(
               requirement: GuardRequirement.superAdmin,
-              child: Builder(
+              child: _DeferredLibraryLoader(
+                loadLibrary: admin_complaints.loadLibrary,
                 builder: (context) {
                   final userProvider = Provider.of<UserProvider>(context, listen: false);
                   final isDark = themeProvider.isDarkMode;
-                  return AdminComplaintsPage(
+                  return admin_complaints.AdminComplaintsPage(
                     adminEmail: userProvider.userEmail,
                     isDarkMode: isDark,
                   );
@@ -1062,11 +1089,12 @@ class MyApp extends StatelessWidget {
           case '/admin/master-sheet':
             pageContent = RouteGuard(
               requirement: GuardRequirement.superAdmin,
-              child: Builder(
+              child: _DeferredLibraryLoader(
+                loadLibrary: master_maint.loadLibrary,
                 builder: (context) {
                   final userProvider = Provider.of<UserProvider>(context, listen: false);
                   final isDark = themeProvider.isDarkMode;
-                  return MasterMaintenanceSheetPage(
+                  return master_maint.MasterMaintenanceSheetPage(
                     adminEmail: userProvider.userEmail,
                     isDarkMode: isDark,
                   );
@@ -1077,11 +1105,12 @@ class MyApp extends StatelessWidget {
           case '/admin/email-campaigns':
             pageContent = RouteGuard(
               requirement: GuardRequirement.emailCampaignAdmin,
-              child: Builder(
+              child: _DeferredLibraryLoader(
+                loadLibrary: admin_campaigns.loadLibrary,
                 builder: (context) {
                   final userProvider = Provider.of<UserProvider>(context, listen: false);
                   final isDark = themeProvider.isDarkMode;
-                  return AdminEmailCampaignsPage(
+                  return admin_campaigns.AdminEmailCampaignsPage(
                     adminEmail: userProvider.userEmail,
                     isDarkMode: isDark,
                   );
@@ -1096,12 +1125,15 @@ class MyApp extends StatelessWidget {
             Widget diagWidget;
             if (args != null) {
               saveQualityArgs(args);
-              diagWidget = QualityDiagnosticsPage(
-                deviceId: args['deviceId'] ?? '',
-                deviceIdTopic: args['deviceIdTopic'] ?? '',
-                displayName: args['displayName'] ?? '',
-                isDark: args['isDark'] ?? isDark,
-                fromAdminPage: args['fromAdminPage'] == true,
+              diagWidget = _DeferredLibraryLoader(
+                loadLibrary: quality_diag.loadLibrary,
+                builder: (_) => quality_diag.QualityDiagnosticsPage(
+                  deviceId: args['deviceId'] ?? '',
+                  deviceIdTopic: args['deviceIdTopic'] ?? '',
+                  displayName: args['displayName'] ?? '',
+                  isDark: args['isDark'] ?? isDark,
+                  fromAdminPage: args['fromAdminPage'] == true,
+                ),
               );
             } else {
               diagWidget = FutureBuilder<Map<String, dynamic>?>(
@@ -1119,11 +1151,14 @@ class MyApp extends StatelessWidget {
                       body: const Center(child: Text("No diagnostic data found")),
                     );
                   }
-                  return QualityDiagnosticsPage(
-                    deviceId: finalArgs['deviceId'] ?? '',
-                    deviceIdTopic: finalArgs['deviceIdTopic'] ?? '',
-                    displayName: finalArgs['displayName'] ?? '',
-                    isDark: finalArgs['isDark'] ?? isDark,
+                  return _DeferredLibraryLoader(
+                    loadLibrary: quality_diag.loadLibrary,
+                    builder: (_) => quality_diag.QualityDiagnosticsPage(
+                      deviceId: finalArgs['deviceId'] ?? '',
+                      deviceIdTopic: finalArgs['deviceIdTopic'] ?? '',
+                      displayName: finalArgs['displayName'] ?? '',
+                      isDark: finalArgs['isDark'] ?? isDark,
+                    ),
                   );
                 },
               );
@@ -1339,5 +1374,44 @@ class _NoScrollbarBehavior extends ScrollBehavior {
   Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) {
     // Return child directly — no scrollbar overlay
     return child;
+  }
+}
+
+class _DeferredLibraryLoader extends StatefulWidget {
+  final Future<void> Function() loadLibrary;
+  final WidgetBuilder builder;
+
+  const _DeferredLibraryLoader({
+    required this.loadLibrary,
+    required this.builder,
+  });
+
+  @override
+  State<_DeferredLibraryLoader> createState() => _DeferredLibraryLoaderState();
+}
+
+class _DeferredLibraryLoaderState extends State<_DeferredLibraryLoader> {
+  late final Future<void> _loadFuture = widget.loadLibrary();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: _loadFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.done) {
+          if (snapshot.hasError) {
+            return Scaffold(
+              body: Center(
+                child: Text('Failed to load page: ${snapshot.error}'),
+              ),
+            );
+          }
+          return widget.builder(context);
+        }
+        return const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        );
+      },
+    );
   }
 }

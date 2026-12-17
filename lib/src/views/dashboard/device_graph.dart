@@ -5521,7 +5521,7 @@ class _DeviceGraphPageState extends State<DeviceGraphPage>
                                 Widget? primaryArrow;
                                 String primaryDirText = "";
                                 if (primaryDir != null) {
-                                  primaryDirText = " (${primaryDir.toStringAsFixed(0)}°)";
+                                  primaryDirText = " ($primaryDir°)";
                                   primaryArrow = Transform.rotate(
                                     angle: (primaryDir * math.pi / 180) + math.pi,
                                     child: Icon(
@@ -5556,7 +5556,7 @@ class _DeviceGraphPageState extends State<DeviceGraphPage>
                                 if (secondaryDirectionData != null && secondaryDirectionData.isNotEmpty) {
                                   secDirVal = getDirAt(time, details.pointIndex, secondaryDirectionData);
                                   if (secDirVal != null) {
-                                    secDirText = " (${secDirVal.toStringAsFixed(0)}°)";
+                                    secDirText = " ($secDirVal°)";
                                     secArrow = Transform.rotate(
                                       angle: (secDirVal * math.pi / 180) + math.pi,
                                       child: const Icon(
@@ -5649,14 +5649,14 @@ class _DeviceGraphPageState extends State<DeviceGraphPage>
                                       const SizedBox(height: 4),
                                       buildRow(
                                         primaryLabel,
-                                        "${value.toStringAsFixed(1)} $unit$primaryDirText",
+                                        "$value $unit$primaryDirText",
                                         _getParamColor('Wind'),
                                         arrow: primaryArrow,
                                       ),
                                       if (secSpeedVal != null) ...[
                                         buildRow(
                                           secondaryTitle ?? 'Corrected Wind',
-                                          "${secSpeedVal.toStringAsFixed(1)} $unit$secDirText",
+                                          "$secSpeedVal $unit$secDirText",
                                           Colors.cyan,
                                           arrow: secArrow,
                                         ),
