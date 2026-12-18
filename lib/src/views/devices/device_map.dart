@@ -14,6 +14,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:cloud_sense_webapp/src/utils/prefix_mapping.dart';
 import 'package:cloud_sense_webapp/src/views/home/home_utils.dart';
 import 'package:cloud_sense_webapp/src/widgets/web_context_menu.dart';
@@ -1208,6 +1209,7 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
   // ── Pulse animation for markers ───────────────────────────────────────────
   AnimationController? _pulseController;
   Animation<double>? _pulseAnim;
+  AnimationController? _flyController;
 
   LatLng centerCoordinates = LatLng(22.9734, 78.6569);
   double zoomLevel = 4.7;
@@ -1256,6 +1258,15 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
   Timer? _weatherRefreshTimer;
   bool _isShiftPressed = false;
 
+  // ── WeatherUnion-style local area & cascading dropdown state ──────────────
+  String? _selectedState;
+  String? _selectedDistrict;
+  LatLng? _userLocation;
+  LatLng? _pinnedAreaCenter;
+  String? _pinnedAreaLabel;
+  Map<String, dynamic>? _selectedAreaDevice;
+  bool _isDetectingLocation = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -1303,8 +1314,49 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _weatherRefreshTimer?.cancel();
     _pulseController?.dispose();
+    _flyController?.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _animateMapTo(LatLng dest, double destZoom) {
+    _flyController?.dispose();
+    final startLat = centerCoordinates.latitude;
+    final startLon = centerCoordinates.longitude;
+    final startZoom = zoomLevel;
+
+    final controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 550),
+    );
+    _flyController = controller;
+    final curved = CurvedAnimation(
+      parent: controller,
+      curve: Curves.easeInOutCubic,
+    );
+
+    controller.addListener(() {
+      if (!mounted) return;
+      final t = curved.value;
+      final lat = startLat + (dest.latitude - startLat) * t;
+      final lon = startLon + (dest.longitude - startLon) * t;
+      final z = startZoom + (destZoom - startZoom) * t;
+      final pt = LatLng(lat, lon);
+      centerCoordinates = pt;
+      zoomLevel = z;
+      try {
+        mapController.move(pt, z);
+      } catch (_) {}
+    });
+
+    controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed ||
+          status == AnimationStatus.dismissed) {
+        if (mounted) setState(() {});
+      }
+    });
+
+    controller.forward();
   }
 
   int _getInteractiveFlags() {
@@ -1315,8 +1367,10 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
     }
 
     // COMPONENT MODE (e.g. on homepage)
-    // The user wants NO movement (moving or zoom) on the homepage map.
-    return InteractiveFlag.none;
+    // Allow drag/pinch/double-tap zoom without hijacking page scroll wheel.
+    return InteractiveFlag.drag |
+        InteractiveFlag.pinchZoom |
+        InteractiveFlag.doubleTapZoom;
   }
 
   Future<void> _loadAllData() async {
@@ -2022,14 +2076,20 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
         if (rawTopic.toLowerCase().contains('forest')) {
           displayName = 'FS_${rawDeviceId.isNotEmpty ? rawDeviceId : '101'}';
         } else if (rawTopic.contains('#')) {
-          final parts = rawTopic.split('#');
-          final cleanSeg = (parts.length > 1 ? parts[1] : rawTopic)
-              .replaceAll('WS/', '')
-              .replaceAll('WS', '')
-              .replaceAll('/', '_')
-              .trim();
-          if (cleanSeg.isNotEmpty) {
-            displayName = cleanSeg;
+          final mappedSensor =
+              DevicePrefixUtils.getSensorNameFromTopic(rawTopic);
+          if (mappedSensor != null && mappedSensor.isNotEmpty) {
+            displayName = mappedSensor;
+          } else {
+            final parts = rawTopic.split('#');
+            final cleanSeg = (parts.length > 1 ? parts[1] : rawTopic)
+                .replaceAll('WS/', '')
+                .replaceAll('WS', '')
+                .replaceAll('/', '_')
+                .trim();
+            if (cleanSeg.isNotEmpty) {
+              displayName = cleanSeg;
+            }
           }
         }
       }
@@ -3327,22 +3387,35 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
 
   // CS individual markers (CloudSense + Aurassure) — always green
   List<Marker> _buildCsIndividualMarkers() =>
-      visibleDevices.where((d) => d['source'] == 'CloudSense').map((device) {
+      visibleDevices
+          .where((d) => d['source'] == 'CloudSense' && _matchesSelectedLocation(d))
+          .map((device) {
+        final name = _toAnnamDisplayName(device['deviceId']?.toString() ?? '');
         return Marker(
           point: LatLng((device['latitude'] as num).toDouble(),
               (device['longitude'] as num).toDouble()),
           width: 60,
           height: 60,
-          child: GestureDetector(
-            onTap: () => _showCloudSenseDeviceInfoDialog(context, device),
-            child: _AnnamAiMarker(pulseAnim: _pulseAnim),
+          child: Tooltip(
+            message: name,
+            child: GestureDetector(
+              onTap: () {
+                if (_pinnedAreaLabel != null) {
+                  setState(() => _selectedAreaDevice = device);
+                }
+                _showCloudSenseDeviceInfoDialog(context, device);
+              },
+              child: _AnnamAiMarker(pulseAnim: _pulseAnim),
+            ),
           ),
         );
       }).toList();
 
   // IMD individual markers — always orange
   List<Marker> _buildImdIndividualMarkers() =>
-      visibleDevices.where((d) => d['source'] == 'IMD').map((device) {
+      visibleDevices
+          .where((d) => d['source'] == 'IMD' && _matchesSelectedLocation(d))
+          .map((device) {
         return Marker(
           point: LatLng((device['latitude'] as num).toDouble(),
               (device['longitude'] as num).toDouble()),
@@ -3365,6 +3438,7 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
     final unit = _unitForLayer(_selectedLayer);
     // Filter devices strictly to those that have data for the specific chosen layer
     final devicesForLayer = _wsNearestDevicesMapped.where((d) {
+      if (!_matchesSelectedLocation(d)) return false;
       final rawVal = d[field]?.toString() ?? 'N/A';
       final v = double.tryParse(rawVal);
       return v != null && _isPlausibleWeatherValue(field, v);
@@ -3379,19 +3453,29 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
 
           final point = LatLng((device['latitude'] as num).toDouble(),
               (device['longitude'] as num).toDouble());
+          final name = _toAnnamDisplayName(device['deviceId']?.toString() ?? '');
+          final valStr = _formatMarkerValue(_selectedLayer, numVal);
 
           // Valid data → show weather value bubble
           return Marker(
             point: point,
             width: 60,
             height: 60,
-            child: GestureDetector(
-              onTap: () => _showWeatherTooltipDialog(context, device),
-              child: _WeatherValueMarker(
-                displayValue: _formatMarkerValue(_selectedLayer, numVal),
-                unit: unit,
-                bgColor: _colorForLayer(_selectedLayer, numVal),
-                pulseAnim: _pulseAnim,
+            child: Tooltip(
+              message: '$name • $valStr $unit',
+              child: GestureDetector(
+                onTap: () {
+                  if (_pinnedAreaLabel != null) {
+                    setState(() => _selectedAreaDevice = device);
+                  }
+                  _showWeatherTooltipDialog(context, device);
+                },
+                child: _WeatherValueMarker(
+                  displayValue: valStr,
+                  unit: unit,
+                  bgColor: _colorForLayer(_selectedLayer, numVal),
+                  pulseAnim: _pulseAnim,
+                ),
               ),
             ),
           );
@@ -3454,6 +3538,7 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
     final unit = _unitForLayer(_selectedLayer);
     // Build clusters only from sensors with valid data for this layer
     final devicesForLayer = _wsNearestDevicesMapped.where((d) {
+      if (!_matchesSelectedLocation(d)) return false;
       final rawVal = d[field]?.toString() ?? 'N/A';
       final v = double.tryParse(rawVal);
       return v != null && _isPlausibleWeatherValue(field, v);
@@ -3953,8 +4038,1030 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
       debugPrint("Error fetching WS_Nearest_Sensors: $e");
     } finally {
       _isLoadingWsNearest = false;
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+      }
     }
+  }
+
+  String _formatTitleCase(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    return trimmed
+        .split(RegExp(r'\s+'))
+        .map((w) => w.isEmpty
+            ? ''
+            : '${w[0].toUpperCase()}${w.substring(1).toLowerCase()}')
+        .join(' ');
+  }
+
+  String _extractState(Map<String, dynamic> d) {
+    final raw = (d['State'] ?? d['state'] ?? '').toString().trim();
+    return _formatTitleCase(raw);
+  }
+
+  String _extractDistrict(Map<String, dynamic> d) {
+    final raw = (d['District'] ??
+            d['district'] ??
+            d['City'] ??
+            d['city'] ??
+            '')
+        .toString()
+        .trim();
+    return _formatTitleCase(raw);
+  }
+
+  List<Map<String, dynamic>> get _effectiveWeatherDevices =>
+      _wsNearestDevicesMapped.isNotEmpty
+          ? _wsNearestDevicesMapped
+          : _allDevices;
+
+  Map<String, int> _getAvailableStatesWithCounts() {
+    final counts = <String, int>{};
+    for (final stateKey in _stateCentroids.keys) {
+      counts[_formatTitleCase(stateKey)] = 0;
+    }
+    for (final d in _effectiveWeatherDevices) {
+      final st = _extractState(d);
+      if (st.isNotEmpty) {
+        counts[st] = (counts[st] ?? 0) + 1;
+      }
+    }
+    final entries = counts.entries.toList()
+      ..sort((a, b) {
+        final cmp = b.value.compareTo(a.value);
+        return cmp != 0 ? cmp : a.key.compareTo(b.key);
+      });
+    return Map<String, int>.fromEntries(entries);
+  }
+
+  Map<String, int> _getDistrictsForState(String state) {
+    final counts = <String, int>{};
+    final target = state.trim().toLowerCase();
+    for (final d in _effectiveWeatherDevices) {
+      if (_extractState(d).toLowerCase() != target) continue;
+      final dist = _extractDistrict(d);
+      if (dist.isNotEmpty) {
+        counts[dist] = (counts[dist] ?? 0) + 1;
+      }
+    }
+    final entries = counts.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    return Map<String, int>.fromEntries(entries);
+  }
+
+  bool _matchesSelectedLocation(Map<String, dynamic> d) {
+    if (_selectedState != null &&
+        _extractState(d).toLowerCase() != _selectedState!.toLowerCase()) {
+      return false;
+    }
+    if (_selectedDistrict != null &&
+        _extractDistrict(d).toLowerCase() !=
+            _selectedDistrict!.toLowerCase()) {
+      return false;
+    }
+    return true;
+  }
+
+  List<Map<String, dynamic>> _stationsForLocation({
+    String? state,
+    String? district,
+  }) {
+    return _effectiveWeatherDevices.where((d) {
+      if (state != null &&
+          _extractState(d).toLowerCase() != state.toLowerCase()) {
+        return false;
+      }
+      if (district != null &&
+          _extractDistrict(d).toLowerCase() != district.toLowerCase()) {
+        return false;
+      }
+      final lat = (d['latitude'] as num?)?.toDouble() ??
+          double.tryParse(d['Latitude']?.toString() ?? '');
+      final lon = (d['longitude'] as num?)?.toDouble() ??
+          double.tryParse(d['Longitude']?.toString() ?? '');
+      return lat != null && lon != null && (lat != 0 || lon != 0);
+    }).toList();
+  }
+
+  bool _hasLiveWeatherReadings(Map<String, dynamic> d) {
+    for (final key in const [
+      'Temperature',
+      'Humidity',
+      'Rainfall',
+      'WindSpeed',
+      'Pressure',
+    ]) {
+      final raw = d[key]?.toString();
+      if (raw != null && double.tryParse(raw) != null) return true;
+    }
+    return false;
+  }
+
+  Map<String, dynamic>? _nearestStationTo(
+    LatLng point, {
+    List<Map<String, dynamic>>? candidates,
+  }) {
+    final pool = candidates ??
+        (_wsNearestDevicesMapped.where(_hasLiveWeatherReadings).isNotEmpty
+            ? _wsNearestDevicesMapped.where(_hasLiveWeatherReadings).toList()
+            : _effectiveWeatherDevices);
+    Map<String, dynamic>? best;
+    double minDist = double.infinity;
+    for (final d in pool) {
+      final lat = (d['latitude'] as num?)?.toDouble() ??
+          double.tryParse(d['Latitude']?.toString() ?? '');
+      final lon = (d['longitude'] as num?)?.toDouble() ??
+          double.tryParse(d['Longitude']?.toString() ?? '');
+      if (lat == null || lon == null || (lat == 0 && lon == 0)) continue;
+      final dist = HomeUtils.calculateDistance(
+          point.latitude, point.longitude, lat, lon);
+      if (dist < minDist) {
+        minDist = dist;
+        best = Map<String, dynamic>.from(d)..['_distanceKm'] = dist;
+      }
+    }
+    return best;
+  }
+
+  LatLng? _centroidOf(List<Map<String, dynamic>> list) {
+    if (list.isEmpty) return null;
+    double sumLat = 0;
+    double sumLon = 0;
+    int n = 0;
+    for (final d in list) {
+      final lat = (d['latitude'] as num?)?.toDouble() ??
+          double.tryParse(d['Latitude']?.toString() ?? '');
+      final lon = (d['longitude'] as num?)?.toDouble() ??
+          double.tryParse(d['Longitude']?.toString() ?? '');
+      if (lat == null || lon == null || (lat == 0 && lon == 0)) continue;
+      sumLat += lat;
+      sumLon += lon;
+      n++;
+    }
+    if (n == 0) return null;
+    return LatLng(sumLat / n, sumLon / n);
+  }
+
+  void _onStateChanged(String? newState) {
+    if (newState == null || newState.isEmpty) {
+      final isMobile = MediaQuery.sizeOf(context).width < 600;
+      final dest =
+          isMobile ? const LatLng(22.9734, 78.0000) : const LatLng(22.9734, 78.6569);
+      final destZoom = isMobile ? 3.7 : 4.7;
+      setState(() {
+        _selectedState = null;
+        _selectedDistrict = null;
+        _pinnedAreaCenter = null;
+        _pinnedAreaLabel = null;
+        _selectedAreaDevice = null;
+      });
+      _animateMapTo(dest, destZoom);
+      return;
+    }
+
+    final stations = _stationsForLocation(state: newState);
+    final centroid = _centroidOf(stations) ??
+        _stateCentroids[newState.toLowerCase()] ??
+        const LatLng(22.9734, 78.6569);
+
+    final liveStations = stations.where(_hasLiveWeatherReadings).toList();
+    final destZoom = stations.isNotEmpty ? 9.1 : 7.5;
+    setState(() {
+      _selectedState = newState;
+      _selectedDistrict = null;
+      _pinnedAreaCenter = centroid;
+      _pinnedAreaLabel = newState;
+      _selectedAreaDevice = liveStations.isNotEmpty
+          ? _nearestStationTo(centroid, candidates: liveStations)
+          : (stations.isNotEmpty
+              ? _nearestStationTo(centroid, candidates: stations)
+              : _nearestStationTo(centroid));
+      _currentSection = MapSection.annamWeather;
+      if (_selectedLayer == WeatherLayer.clusters) {
+        _selectedLayer = WeatherLayer.temperature;
+      }
+      _isMapInteracted = true;
+    });
+    _animateMapTo(centroid, destZoom);
+  }
+
+  void _onDistrictChanged(String? newDistrict) {
+    if (_selectedState == null) return;
+    if (newDistrict == null || newDistrict.isEmpty) {
+      _onStateChanged(_selectedState);
+      return;
+    }
+
+    final stations = _stationsForLocation(
+      state: _selectedState,
+      district: newDistrict,
+    );
+    final centroid = _centroidOf(stations) ??
+        _stateCentroids[_selectedState!.toLowerCase()] ??
+        centerCoordinates;
+
+    final liveStations = stations.where(_hasLiveWeatherReadings).toList();
+    setState(() {
+      _selectedDistrict = newDistrict;
+      _pinnedAreaCenter = centroid;
+      _pinnedAreaLabel = newDistrict;
+      _selectedAreaDevice = liveStations.isNotEmpty
+          ? _nearestStationTo(centroid, candidates: liveStations)
+          : (stations.isNotEmpty
+              ? _nearestStationTo(centroid, candidates: stations)
+              : _nearestStationTo(centroid));
+      _currentSection = MapSection.annamWeather;
+      if (_selectedLayer == WeatherLayer.clusters) {
+        _selectedLayer = WeatherLayer.temperature;
+      }
+      _isMapInteracted = true;
+    });
+    _animateMapTo(centroid, 11.8);
+  }
+
+  Future<void> _detectUserLocationAndZoom({bool auto = false}) async {
+    if (_isDetectingLocation) return;
+    if (mounted) setState(() => _isDetectingLocation = true);
+    try {
+      double? userLat;
+      double? userLon;
+      String? fallbackCity;
+
+      // 1. Try browser / device GPS via Geolocator
+      try {
+        LocationPermission permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied && !auto) {
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission == LocationPermission.whileInUse ||
+            permission == LocationPermission.always ||
+            (kIsWeb && permission == LocationPermission.denied && !auto)) {
+          final pos = await Geolocator.getCurrentPosition(
+            desiredAccuracy: LocationAccuracy.low,
+          ).timeout(const Duration(seconds: 6));
+          if (pos.latitude != 0 || pos.longitude != 0) {
+            userLat = pos.latitude;
+            userLon = pos.longitude;
+          }
+        }
+      } catch (e) {
+        debugPrint('Geolocator fallback to IP: $e');
+      }
+
+      // 2. Fallback to HTTPS IP geolocation if GPS is blocked/unavailable
+      if (userLat == null || userLon == null) {
+        try {
+          final res = await http
+              .get(Uri.parse('https://ipwho.is/'))
+              .timeout(const Duration(seconds: 5));
+          if (res.statusCode == 200) {
+            final data = json.decode(res.body);
+            if (data['success'] == true) {
+              userLat = (data['latitude'] as num?)?.toDouble();
+              userLon = (data['longitude'] as num?)?.toDouble();
+              final city = data['city']?.toString().trim() ?? '';
+              final region = data['region']?.toString().trim() ?? '';
+              if (city.isNotEmpty) {
+                fallbackCity = city;
+              } else if (region.isNotEmpty) {
+                fallbackCity = region;
+              }
+            }
+          }
+        } catch (e) {
+          debugPrint('IP geolocation failed: $e');
+        }
+      }
+
+      if (userLat == null || userLon == null || (userLat == 0 && userLon == 0)) {
+        if (mounted) {
+          setState(() => _isDetectingLocation = false);
+          if (!auto) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                    'Unable to detect location. Please allow location access or choose a State/District above.'),
+                duration: Duration(seconds: 3),
+              ),
+            );
+          }
+        }
+        return;
+      }
+
+      if (!mounted) return;
+
+      final userPoint = LatLng(userLat, userLon);
+      final nearest = _nearestStationTo(userPoint);
+      final distKm = (nearest?['_distanceKm'] as num?)?.toDouble();
+      final matchedState =
+          nearest != null && distKm != null && distKm <= 120
+              ? _extractState(nearest)
+              : null;
+      final matchedDistrict =
+          nearest != null && distKm != null && distKm <= 80
+              ? _extractDistrict(nearest)
+              : null;
+
+      setState(() {
+        _userLocation = userPoint;
+        _pinnedAreaCenter = userPoint;
+        _pinnedAreaLabel = (matchedDistrict != null && matchedDistrict.isNotEmpty)
+            ? matchedDistrict
+            : (fallbackCity ?? 'Your Location');
+        _selectedState =
+            (matchedState != null && matchedState.isNotEmpty) ? matchedState : null;
+        _selectedDistrict =
+            (matchedDistrict != null && matchedDistrict.isNotEmpty)
+                ? matchedDistrict
+                : null;
+        _selectedAreaDevice = nearest;
+        _currentSection = MapSection.annamWeather;
+        if (_selectedLayer == WeatherLayer.clusters) {
+          _selectedLayer = WeatherLayer.temperature;
+        }
+        _isMapInteracted = true;
+        _isDetectingLocation = false;
+      });
+      _animateMapTo(userPoint, 11.6);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isDetectingLocation = false);
+      }
+    }
+  }
+
+  Widget _buildLocationDropdownBar(bool isDarkMode, {bool compact = false}) {
+    final statesMap = _getAvailableStatesWithCounts();
+    final districtsMap = _selectedState != null
+        ? _getDistrictsForState(_selectedState!)
+        : <String, int>{};
+
+    final bg = compact
+        ? (isDarkMode
+            ? Colors.black.withOpacity(0.55)
+            : Colors.white.withOpacity(0.88))
+        : (isDarkMode
+            ? Colors.black.withOpacity(0.25)
+            : Colors.white.withOpacity(0.95));
+    final borderCol = isDarkMode
+        ? const Color(0xFF40C4FF).withOpacity(0.35)
+        : Colors.black12;
+    final fieldFill = isDarkMode
+        ? Colors.white.withOpacity(0.10)
+        : Colors.black.withOpacity(0.05);
+    final fieldBorder = isDarkMode ? Colors.white12 : Colors.black12;
+    final textCol = isDarkMode ? Colors.white : Colors.black87;
+    final subCol = isDarkMode ? Colors.white70 : Colors.black54;
+
+    Widget buildDropdown({
+      required String hint,
+      required String? value,
+      required List<DropdownMenuItem<String?>> items,
+      required ValueChanged<String?>? onChanged,
+    }) {
+      return Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: fieldFill,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: fieldBorder, width: 1),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String?>(
+            value: value,
+            isExpanded: true,
+            dropdownColor:
+                isDarkMode ? const Color(0xFF141B22) : Colors.white,
+            icon: Icon(Icons.keyboard_arrow_down_rounded, color: subCol, size: 20),
+            style: TextStyle(color: textCol, fontSize: 13, fontWeight: FontWeight.w600),
+            hint: Text(hint, style: TextStyle(color: subCol, fontSize: 13)),
+            items: items,
+            onChanged: onChanged,
+          ),
+        ),
+      );
+    }
+
+    final stateItems = <DropdownMenuItem<String?>>[
+      DropdownMenuItem<String?>(
+        value: null,
+        child: Text('All India (${_effectiveWeatherDevices.length})',
+            overflow: TextOverflow.ellipsis),
+      ),
+      ...statesMap.entries.map(
+        (e) => DropdownMenuItem<String?>(
+          value: e.key,
+          child: Text('${e.key} (${e.value})', overflow: TextOverflow.ellipsis),
+        ),
+      ),
+    ];
+
+    final districtItems = <DropdownMenuItem<String?>>[
+      DropdownMenuItem<String?>(
+        value: null,
+        child: Text(
+          _selectedState == null ? 'Select State first' : 'All Districts',
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      ...districtsMap.entries.map(
+        (e) => DropdownMenuItem<String?>(
+          value: e.key,
+          child: Text('${e.key} (${e.value})', overflow: TextOverflow.ellipsis),
+        ),
+      ),
+    ];
+
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 12 : 16,
+        vertical: compact ? 10 : 12,
+      ),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderCol),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.12),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isVeryNarrow = constraints.maxWidth < 480;
+          final isNarrow = constraints.maxWidth < 720;
+
+          final locateBtn = Tooltip(
+            message: 'Detect my location & zoom',
+            child: InkWell(
+              onTap: _isDetectingLocation
+                  ? null
+                  : () => _detectUserLocationAndZoom(auto: false),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0284C7).withOpacity(0.14),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: const Color(0xFF0284C7).withOpacity(0.35),
+                  ),
+                ),
+                child: _isDetectingLocation
+                    ? const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.my_location_rounded,
+                        color: Color(0xFF0284C7), size: 20),
+              ),
+            ),
+          );
+
+          final stateDropdown = buildDropdown(
+            hint: 'Select State',
+            value: statesMap.containsKey(_selectedState) ? _selectedState : null,
+            items: stateItems,
+            onChanged: _onStateChanged,
+          );
+
+          final districtDropdown = buildDropdown(
+            hint: 'Select District / Area',
+            value: districtsMap.containsKey(_selectedDistrict)
+                ? _selectedDistrict
+                : null,
+            items: districtItems,
+            onChanged: _selectedState == null ? null : _onDistrictChanged,
+          );
+
+          final hasFilter = _selectedState != null ||
+              _selectedDistrict != null ||
+              _pinnedAreaLabel != null;
+          final resetBtn = hasFilter
+              ? Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Tooltip(
+                    message: 'Reset to All India',
+                    child: InkWell(
+                      onTap: () => _onStateChanged(null),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        height: 40,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: isDarkMode
+                              ? Colors.white.withOpacity(0.10)
+                              : Colors.black.withOpacity(0.06),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isDarkMode ? Colors.white12 : Colors.black12,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.restart_alt_rounded,
+                                color: textCol, size: 17),
+                            const SizedBox(width: 4),
+                            Text('Reset',
+                                style: TextStyle(
+                                    color: textCol,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink();
+
+          if (isVeryNarrow) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Check live weather in your area',
+                  style: TextStyle(
+                    color: textCol,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                stateDropdown,
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: districtDropdown),
+                    const SizedBox(width: 8),
+                    locateBtn,
+                    resetBtn,
+                  ],
+                ),
+              ],
+            );
+          }
+
+          final dropdownRow = Row(
+            children: [
+              Expanded(child: stateDropdown),
+              const SizedBox(width: 10),
+              Expanded(child: districtDropdown),
+              const SizedBox(width: 8),
+              locateBtn,
+              resetBtn,
+            ],
+          );
+
+          if (isNarrow) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Check live weather in your area',
+                  style: TextStyle(
+                    color: textCol,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                dropdownRow,
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              Expanded(
+                flex: 4,
+                child: Text(
+                  'Check live weather in your area',
+                  style: TextStyle(
+                    color: textCol,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(flex: 6, child: dropdownRow),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildFloatingParameterPills() {
+    final items = <(WeatherLayer, String, IconData)>[
+      (WeatherLayer.temperature, 'Temperature', Icons.thermostat_rounded),
+      (WeatherLayer.rainfall, 'Rain', Icons.cloudy_snowing),
+      (WeatherLayer.humidity, 'Humidity', Icons.water_drop_outlined),
+      (WeatherLayer.wind, 'Wind', Icons.air_rounded),
+      (WeatherLayer.pressure, 'Pressure', Icons.speed_rounded),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: items.map((item) {
+        final selected = _currentSection == MapSection.annamWeather &&
+            _selectedLayer == item.$1;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () {
+                setState(() {
+                  _currentSection = MapSection.annamWeather;
+                  _selectedLayer = item.$1;
+                });
+              },
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? const Color(0xFFE11D48)
+                      : Colors.black.withOpacity(0.55),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: selected
+                        ? Colors.white.withOpacity(0.35)
+                        : Colors.white24,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.25),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(item.$3, color: Colors.white, size: 15),
+                    const SizedBox(width: 6),
+                    Text(
+                      item.$2,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildLiveAreaWeatherCard({bool fullWidth = false}) {
+    final bool hasAreaContext = _pinnedAreaLabel != null ||
+        _selectedState != null ||
+        _selectedDistrict != null ||
+        _userLocation != null;
+    if (!hasAreaContext) return const SizedBox.shrink();
+
+    final areaTitle = _selectedDistrict ??
+        _pinnedAreaLabel ??
+        _selectedState ??
+        'Your Location';
+    final dev = _selectedAreaDevice;
+    final distKm = (dev?['_distanceKm'] as num?)?.toDouble();
+    final bool isNearby = dev != null && (distKm == null || distKm <= 60.0);
+
+    String metricText(String key, String unit) {
+      final raw = dev?[key]?.toString();
+      final v = raw != null ? double.tryParse(raw) : null;
+      if (v == null) return '--';
+      return '${v.toStringAsFixed(1)} $unit';
+    }
+
+    final stationName = dev != null
+        ? _toAnnamDisplayName(
+            dev['deviceId']?.toString() ?? dev['DeviceId']?.toString() ?? '')
+        : '';
+    final updatedAt = dev?['TimeStamp_IST']?.toString() ?? '';
+    final bool hasAnyLiveValue = dev != null && _hasLiveWeatherReadings(dev);
+    if (isNearby && !hasAnyLiveValue) {
+      return const SizedBox.shrink();
+    }
+
+    String freshnessText = updatedAt.isNotEmpty ? 'Updated: $updatedAt' : '';
+    bool isFresh = false;
+    if (updatedAt.isNotEmpty) {
+      for (final fmt in const [
+        'yyyy-MM-dd HH:mm:ss',
+        'dd-MM-yyyy HH:mm:ss',
+        'dd/MM/yyyy HH:mm:ss',
+      ]) {
+        try {
+          final dt = DateFormat(fmt).parse(updatedAt, false).toLocal();
+          final diffMins = DateTime.now().difference(dt).inMinutes;
+          if (diffMins >= 0 && diffMins <= 30) {
+            isFresh = true;
+            freshnessText =
+                diffMins <= 1 ? 'Live • Just now' : 'Live • ${diffMins}m ago';
+          }
+          break;
+        } catch (_) {}
+      }
+    }
+
+    // Top 3 nearby live-reporting stations for one-tap switching
+    final List<Map<String, dynamic>> nearbyChoices = [];
+    final anchor = _pinnedAreaCenter;
+    if (isNearby && anchor != null) {
+      final list = _wsNearestDevicesMapped
+          .where(_hasLiveWeatherReadings)
+          .map((d) {
+            final lat = (d['latitude'] as num?)?.toDouble();
+            final lon = (d['longitude'] as num?)?.toDouble();
+            if (lat == null || lon == null) return null;
+            final dist = HomeUtils.calculateDistance(
+                anchor.latitude, anchor.longitude, lat, lon);
+            if (dist > 60.0) return null;
+            return Map<String, dynamic>.from(d)..['_distanceKm'] = dist;
+          })
+          .whereType<Map<String, dynamic>>()
+          .toList()
+        ..sort((a, b) => (a['_distanceKm'] as double)
+            .compareTo(b['_distanceKm'] as double));
+      nearbyChoices.addAll(list.take(3));
+    }
+
+    final userEmail = Provider.of<UserProvider>(context, listen: false)
+        .userEmail
+        ?.trim()
+        .toLowerCase();
+    final isAdmin =
+        userEmail != null && DeviceUtils.adminEmails.contains(userEmail);
+
+    return Container(
+      width: fullWidth ? double.infinity : 255,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF141B22).withOpacity(0.92),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.35),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Text(
+                'Live weather',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: isNearby
+                      ? (isFresh ? const Color(0xFF22C55E) : Colors.amber)
+                      : Colors.amber,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const Spacer(),
+              InkWell(
+                onTap: () {
+                  setState(() {
+                    _pinnedAreaLabel = null;
+                    _pinnedAreaCenter = null;
+                    _selectedAreaDevice = null;
+                  });
+                },
+                child: const Icon(Icons.close, color: Colors.white54, size: 16),
+              ),
+            ],
+          ),
+          if (freshnessText.isNotEmpty && isNearby) ...[
+            const SizedBox(height: 2),
+            Text(
+              freshnessText,
+              style: TextStyle(
+                color: isFresh ? const Color(0xFF4ADE80) : Colors.white54,
+                fontSize: 10.5,
+                fontWeight: isFresh ? FontWeight.w600 : FontWeight.normal,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            areaTitle,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (isNearby) ...[
+            Text(
+              distKm != null
+                  ? 'Station: $stationName (${distKm.toStringAsFixed(1)} km)'
+                  : 'Station: $stationName',
+              style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 11),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const Divider(color: Colors.white12, height: 16),
+            _liveMetricRow(Icons.thermostat_rounded, 'Temperature',
+                metricText('Temperature', '°C')),
+            _liveMetricRow(Icons.water_drop_outlined, 'Humidity',
+                metricText('Humidity', '%')),
+            _liveMetricRow(
+                Icons.cloudy_snowing, 'Rainfall', metricText('Rainfall', 'mm')),
+            _liveMetricRow(
+                Icons.air_rounded, 'Wind Speed', metricText('WindSpeed', 'm/s')),
+            _liveMetricRow(
+                Icons.speed_rounded, 'Pressure', metricText('Pressure', 'hPa')),
+            if (nearbyChoices.length > 1) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: nearbyChoices.map((cand) {
+                  final cid = _toAnnamDisplayName(
+                      cand['deviceId']?.toString() ?? '');
+                  final selected = cid == stationName;
+                  final cDist = (cand['_distanceKm'] as double).toStringAsFixed(1);
+                  return InkWell(
+                    onTap: () {
+                      final lat = (cand['latitude'] as num).toDouble();
+                      final lon = (cand['longitude'] as num).toDouble();
+                      setState(() => _selectedAreaDevice = cand);
+                      _animateMapTo(LatLng(lat, lon), zoomLevel < 11 ? 11.6 : zoomLevel);
+                    },
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? const Color(0xFF38BDF8).withOpacity(0.22)
+                            : Colors.white.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: selected
+                              ? const Color(0xFF38BDF8)
+                              : Colors.white12,
+                        ),
+                      ),
+                      child: Text(
+                        '$cid · ${cDist}km',
+                        style: TextStyle(
+                          color: selected
+                              ? const Color(0xFF7DD3FC)
+                              : Colors.white70,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+            if (isAdmin && dev['source'] != 'IMD') ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  onPressed: () {
+                    final topic = dev['topic']?.toString() ?? '';
+                    final mapped = DevicePrefixUtils.mapCategoryAndPrefix(topic);
+                    NavigationUtils.navigateTo(
+                      context,
+                      '/admin/devicegraph',
+                      arguments: {
+                        'deviceName': dev['deviceId'],
+                        'sequentialName': mapped.category,
+                        'backgroundImagePath': 'assets/backgroundd.jpg',
+                      },
+                    );
+                  },
+                  icon: const Icon(Icons.show_chart_rounded,
+                      color: Colors.greenAccent, size: 16),
+                  label: const Text('View Station Graphs',
+                      style:
+                          TextStyle(color: Colors.greenAccent, fontSize: 11.5)),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    backgroundColor: Colors.greenAccent.withOpacity(0.08),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ),
+            ],
+          ] else ...[
+            const SizedBox(height: 6),
+            const Text(
+              'No CloudSense sensors deployed in this area yet.',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            if (dev != null && distKm != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Nearest: $stationName (${distKm.toStringAsFixed(1)} km away)',
+                style: const TextStyle(color: Colors.amberAccent, fontSize: 11),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () {
+                    final lat = (dev['latitude'] as num?)?.toDouble() ??
+                        double.tryParse(dev['Latitude']?.toString() ?? '');
+                    final lon = (dev['longitude'] as num?)?.toDouble() ??
+                        double.tryParse(dev['Longitude']?.toString() ?? '');
+                    if (lat != null && lon != null) {
+                      final pt = LatLng(lat, lon);
+                      setState(() {
+                        _pinnedAreaCenter = pt;
+                        _pinnedAreaLabel = stationName;
+                        _selectedAreaDevice =
+                            Map<String, dynamic>.from(dev)..['_distanceKm'] = 0.0;
+                      });
+                      _animateMapTo(pt, 12.2);
+                    }
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF38BDF8),
+                    side: const BorderSide(color: Color(0xFF38BDF8)),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                  ),
+                  child: const Text('Jump to nearest sensor',
+                      style: TextStyle(fontSize: 11)),
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _liveMetricRow(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Icon(icon, color: Colors.white60, size: 15),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(label,
+                style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildParameterAverageSummaryCard(bool isDarkMode) {
@@ -4836,6 +5943,8 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              _buildLocationDropdownBar(isDarkMode, compact: true),
+              const SizedBox(height: 12),
               Container(
                 height: widget.height,
                 decoration: BoxDecoration(
@@ -5078,6 +6187,10 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
             ),
           ),
           const SizedBox(height: 16),
+          if (_pinnedAreaLabel != null) ...[
+            _buildLiveAreaWeatherCard(fullWidth: true),
+            const SizedBox(height: 16),
+          ],
           // ── Mobile Telemetry Metrics Card ──
           Container(
             width: double.infinity,
@@ -5137,12 +6250,18 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
   }
 
       // --- RENDER DESKTOP ROW LAYOUT ---
-      return Container(
-        height: widget.height,
+      return Padding(
         padding: EdgeInsets.symmetric(horizontal: outerPadding),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
+            _buildLocationDropdownBar(isDarkMode),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: widget.height,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
             // --- LEFT SECTION: MAP ---
             Expanded(
               flex: 6,
@@ -5183,6 +6302,9 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
                   ),
                 ),
               ),
+            ),
+          ],
+        ),
             ),
           ],
         ),
@@ -5291,6 +6413,14 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
               children: [
                 // ── Flutter map ────────────────────────────────────────────────
                 _buildFlutterMap(showStateClusters, showDistrictClusters),
+
+                // ── WeatherUnion-style State → District dropdown bar ──────────
+                Positioned(
+                  top: controlsTop + 56,
+                  left: horizontalPadding,
+                  right: horizontalPadding,
+                  child: _buildLocationDropdownBar(isDarkMode, compact: true),
+                ),
 
                 // ── Search suggestions dropdown (below AppBar) ────────────────
                 if (suggestions.isNotEmpty)
@@ -5455,11 +6585,22 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
           ),
         ),
 
-        // ── Weather parameters button (no map-covering bar) ───────────
+        // ── WeatherUnion-style State → District dropdown bar ──────────
+        Positioned(
+          top: 52,
+          left: horizontalPadding,
+          right: horizontalPadding,
+          child: _buildLocationDropdownBar(
+            Theme.of(context).brightness == Brightness.dark,
+            compact: true,
+          ),
+        ),
+
+        // ── Weather parameters button (bottom-left, no overlap) ───────
         if (_currentSection == MapSection.annamWeather)
           Positioned(
-            top: 52,
-            right: horizontalPadding,
+            bottom: 92,
+            left: horizontalPadding,
             child: GestureDetector(
               onTap: () => _openWeatherParametersSheet(compact: true),
               child: Container(
@@ -5630,6 +6771,19 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
               ),
             ),
             Opacity(opacity: 0.8, child: _getLabelOverlayLayer()),
+            if (_pinnedAreaCenter != null)
+              CircleLayer(
+                circles: [
+                  CircleMarker(
+                    point: _pinnedAreaCenter!,
+                    radius: 25000,
+                    useRadiusInMeter: true,
+                    color: const Color(0xFF38BDF8).withOpacity(0.10),
+                    borderColor: const Color(0xFF38BDF8).withOpacity(0.45),
+                    borderStrokeWidth: 1.5,
+                  ),
+                ],
+              ),
             MarkerLayer(
               markers: [
                 if (_currentSection == MapSection.allSensors) ...[
@@ -5662,10 +6816,67 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
                   ],
                 ],
                 if (searchPin != null) searchPin!,
+                if (_pinnedAreaCenter != null && _pinnedAreaLabel != null)
+                  Marker(
+                    point: _pinnedAreaCenter!,
+                    width: 160,
+                    height: 44,
+                    alignment: Alignment.topCenter,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF141B22),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.white24),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.35),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            _pinnedAreaLabel!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          width: 2,
+                          height: 8,
+                          color: const Color(0xFF141B22),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ],
         ),
+        // WeatherUnion-style Floating Live Weather Card (Right on desktop, bottom on narrow)
+        if (_pinnedAreaLabel != null &&
+            !(widget.isComponent && MediaQuery.sizeOf(context).width < 900))
+          Positioned(
+            top: MediaQuery.sizeOf(context).width < 700
+                ? null
+                : (widget.isComponent ? 14 : (kToolbarHeight + 144)),
+            bottom: MediaQuery.sizeOf(context).width < 700 ? 16 : null,
+            left: MediaQuery.sizeOf(context).width < 700 ? 12 : null,
+            right: MediaQuery.sizeOf(context).width < 700 ? 64 : 12,
+            child: _buildLiveAreaWeatherCard(
+              fullWidth: MediaQuery.sizeOf(context).width < 700,
+            ),
+          ),
         // Zoom Controls
         Positioned(
           bottom: (_currentSection == MapSection.annamWeather &&
@@ -5689,49 +6900,32 @@ class _DeviceMapScreenState extends State<DeviceMapScreen>
                 ),
                 const SizedBox(height: 6),
               ],
-              if (!widget.isComponent) ...[
-                _zoomButton(Icons.add, () {
-                  setState(() {
-                    if (!_isMapInteracted) {
-                      _preInteractionCenter = centerCoordinates;
-                      _preInteractionZoom = zoomLevel;
-                      _isMapInteracted = true;
-                    }
-                    zoomLevel = (zoomLevel + 1).clamp(2.0, 19.0);
-                  });
-                  mapController.move(centerCoordinates, zoomLevel);
-                }),
-                const SizedBox(height: 6),
-                _zoomButton(Icons.remove, () {
-                  setState(() {
-                    if (!_isMapInteracted) {
-                      _preInteractionCenter = centerCoordinates;
-                      _preInteractionZoom = zoomLevel;
-                      _isMapInteracted = true;
-                    }
-                    zoomLevel = (zoomLevel - 1).clamp(2.0, 19.0);
-                  });
-                  mapController.move(centerCoordinates, zoomLevel);
-                }),
-                const SizedBox(height: 6),
-              ],
-              _zoomButton(Icons.my_location, () {
-                final isMobile = MediaQuery.sizeOf(context).width < 600;
-                final defaultCenter = isMobile
-                    ? LatLng(22.9734, 78.0000)
-                    : LatLng(22.9734, 78.6569);
-                final defaultZoom = isMobile ? 4.2 : 5.2;
-
+              _zoomButton(Icons.add, () {
                 setState(() {
-                  _isMapInteracted = false;
-                  // ALWAYS reset to the appropriate default location regardless of previous interactions,
-                  // so the right side is completely visible after panning around.
-                  centerCoordinates = defaultCenter;
-                  zoomLevel = defaultZoom;
-                  _preInteractionCenter = defaultCenter;
-                  _preInteractionZoom = defaultZoom;
+                  if (!_isMapInteracted) {
+                    _preInteractionCenter = centerCoordinates;
+                    _preInteractionZoom = zoomLevel;
+                    _isMapInteracted = true;
+                  }
+                  zoomLevel = (zoomLevel + 1).clamp(2.0, 19.0);
                 });
                 mapController.move(centerCoordinates, zoomLevel);
+              }),
+              const SizedBox(height: 6),
+              _zoomButton(Icons.remove, () {
+                setState(() {
+                  if (!_isMapInteracted) {
+                    _preInteractionCenter = centerCoordinates;
+                    _preInteractionZoom = zoomLevel;
+                    _isMapInteracted = true;
+                  }
+                  zoomLevel = (zoomLevel - 1).clamp(2.0, 19.0);
+                });
+                mapController.move(centerCoordinates, zoomLevel);
+              }),
+              const SizedBox(height: 6),
+              _zoomButton(Icons.my_location, () {
+                _detectUserLocationAndZoom(auto: false);
               }),
             ],
           ),
